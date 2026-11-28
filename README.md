@@ -1,57 +1,65 @@
 # mini-forge
 
-A small Forge-like internal developer platform — code to production, in miniature.
+A small internal developer platform — a miniature Forge. Teams register a
+service, deploy a version, and watch its status (healthy / deploying /
+failed) from one dashboard.
 
-Built as interview prep for a Forward Deployed Software Engineer role on Apple's Forge team (Platforms Engineering, ETS, Singapore). The goal is not a toy demo: it's a working platform service that other developers could actually deploy against, built the way Forge builds it — from the physical fleet up to the surfaces engineering teams build against.
+## Architecture
 
-## What it is
-
-A platform that lets teams register a service, deploy it, and watch it run:
-
-- Register a service and its deployments
-- Deploy via a CI/CD pipeline with progressive delivery (canary / blue-green)
-- Observe it with structured logs, metrics, and traces
-
-## Structure
-
-```
-mini-forge/
-  backend/     # Go API, REST + gRPC
-  frontend/    # React / TypeScript
-  db/          # PostgreSQL schema + migrations
-  charts/      # Helm chart
-  infra/       # Terraform
-  .github/     # CI/CD
+```mermaid
+flowchart TB
+    U["Engineer<br/>uses the dashboard"] --> FE["React Frontend<br/>list services · create service<br/>show deployment status"]
+    FE --> API["Go API<br/>REST + gRPC"]
+    API --> R["Redis Cache<br/>service & deployment status<br/>TTL + invalidate on write"]
+    API --> DB[("PostgreSQL<br/>services · deployments")]
+    R -.->|"cache miss"| DB
+    API --> K["k3s on the VM<br/>runs API + frontend pods"]
+    K --> LB["Kubernetes Service<br/>load-balances across pods"]
+    GH["GitHub Actions<br/>CI / CD"] -->|"build → canary → promote"| K
+    API --> O["Observability<br/>logs · metrics · traces<br/>incl. cache hit rate"]
+    R --> O
+    API --> LLM["LLM ops assistant<br/>tool calling · MCP eval"]
 ```
 
-## Stack
+## Deploy flow
 
-- **Backend:** Go, REST + gRPC
-- **Frontend:** React + TypeScript
-- **Database:** PostgreSQL
-- **Platform:** Kubernetes, Helm, Terraform
-- **Delivery:** CI/CD with canary / blue-green progressive delivery
-- **Observability:** structured logging, metrics, traces (Prometheus / OpenTelemetry)
+```mermaid
+sequenceDiagram
+    actor E as Engineer
+    participant F as Frontend
+    participant A as Go API
+    participant R as Redis
+    participant D as PostgreSQL
+    participant K as k3s
+    E->>F: Register service
+    F->>A: POST /services
+    A->>D: Insert service
+    A->>R: Invalidate service list
+    E->>F: Deploy v2
+    F->>A: POST /deployments
+    A->>K: Roll out canary
+    K-->>A: Healthy
+    A->>D: Record deployment
+    E->>F: Check status
+    F->>A: GET /services
+    A->>R: Cache hit? serve it
+    R-->>A: Status (fast)
+```
 
-## How it's built
+## Plan (10 steps)
 
-One bite-size step per weekend session (~60 mins, Sat + Sun):
-
-1. Go backend API scaffold + health endpoint
+1. Go API scaffold + health endpoint
 2. PostgreSQL schema + migrations
-3. REST endpoints + auth/RBAC stub
-4. gRPC service alongside REST
-5. React/TypeScript frontend
-6. Helm chart + Terraform
-7. CI/CD pipeline + canary/blue-green
-8. Observability — metrics, structured logs, traces
-9. LLM / agentic add-on (monthly)
+3. Go REST endpoints + auth stub + Redis cache
+4. gRPC alongside REST
+5. React frontend (reads served from cache)
+6. Helm + Terraform
+7. CI/CD + canary / blue-green
+8. Observability including cache metrics
+9. LLM / agentic add-on
 10. Polish + resume bullet + STAR story
 
-## Learning rule
+## Why
 
-I decide the design first, write the core logic myself, and use an LLM agent for boilerplate only. If I can't explain it back in plain words, it wasn't learned.
-
-## Status
-
-In progress — started November 2026.
+Learning the platform engineer's job hands-on: making something
+complicated feel simple. Runs free on the Ubuntu VM (k3s, GitHub Actions).
