@@ -34,6 +34,7 @@ func main() {
 	}
 	c := cache.New(redisAddr)
 	svc := &handlers.ServicesHandler{Store: st, Cache: c}
+	deps := &handlers.DeploymentsHandler{Store: st, Cache: c}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +46,9 @@ func main() {
 	api.HandleFunc("POST /api/v1/services", svc.Create)
 	api.HandleFunc("GET /api/v1/services", svc.List)
 	api.HandleFunc("GET /api/v1/services/{name}", svc.GetByName)
+	api.HandleFunc("POST /api/v1/services/{name}/deployments", deps.Create)
+	api.HandleFunc("GET /api/v1/services/{name}/deployments", deps.List)
+
 	mux.Handle("/api/v1/", middleware.RequireTeam(api))
 
 	log.Println("listening on :8080")

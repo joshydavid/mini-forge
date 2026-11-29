@@ -53,7 +53,16 @@ func (h *ServicesHandler) Create(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(svc)
 }
 
-// List returns every service, from the sticky note when it's there.
+// serviceResponse is one service with its latest deployment folded in.
+// The two extra fields are empty when the service has never been deployed.
+type serviceResponse struct {
+	store.Service
+	LatestVersion string `json:"latest_version,omitempty"`
+	LatestStatus  string `json:"latest_status,omitempty"`
+}
+
+// List returns every service with its latest deployment, from the sticky
+// note when it's there.
 func (h *ServicesHandler) List(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -69,7 +78,17 @@ func (h *ServicesHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := json.Marshal(services)
+	out := make([]serviceResponse, 0, len(services))
+	for _, svc := range services {
+		resp := serviceResponse{Service: svc}
+		if latest, err := h.Store.LatestDeployment(ctx, svc.ID); err == nil {
+			resp.LatestVersion = latest.Version
+			resp.LatestStatus = latest.Status
+		}
+		out = append(out, resp)
+	}
+
+	body, err := json.Marshal(out)
 	if err != nil {
 		http.Error(w, "could not encode services", http.StatusInternalServerError)
 		return
