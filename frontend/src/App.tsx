@@ -82,6 +82,14 @@ export default function App() {
   async function handleCreateService(e: SubmitEvent) {
     e.preventDefault();
     setError("");
+    if (!name.trim()) {
+      setError("Service name is required.");
+      return;
+    }
+    if (!ownerTeam.trim()) {
+      setError("Owner team is required.");
+      return;
+    }
     try {
       const created = await createService({
         name,
@@ -101,6 +109,14 @@ export default function App() {
     e.preventDefault();
     if (!selected) return;
     setError("");
+    if (!version.trim()) {
+      setError("Version is required, e.g. v1.2.0.");
+      return;
+    }
+    if (!deployedBy.trim()) {
+      setError("Deployed by is required.");
+      return;
+    }
     setIsDeploying(true);
     const started = Date.now();
     const key =
@@ -165,34 +181,6 @@ export default function App() {
               <path d="M8 16H3v5" />
             </svg>
           </button>
-          {/* <div className="flex items-center gap-3">
-            <span className="rounded-full bg-zinc-800 px-3 py-1 text-sm text-zinc-400">
-              platform
-            </span>
-            <button
-              onClick={loadServices}
-              aria-label="Refresh"
-              title="Refresh"
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-                <path d="M21 3v5h-5" />
-                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-                <path d="M8 16H3v5" />
-              </svg>
-            </button>
-          </div> */}
         </div>
       </header>
 
@@ -313,16 +301,34 @@ export default function App() {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-            {error}
-            {lastKey && (
-              <button
-                onClick={(e) => handleDeploy(e, lastKey)}
-                className="ml-3 cursor-pointer underline"
-              >
-                Retry with same key
-              </button>
-            )}
+          <div className="mb-4 flex items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="mt-0.5 shrink-0 text-red-400"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            <span>
+              {error}
+              {lastKey && (
+                <button
+                  onClick={(e) => handleDeploy(e, lastKey)}
+                  className="ml-3 cursor-pointer underline"
+                >
+                  Retry with same key
+                </button>
+              )}
+            </span>
           </div>
         )}
 
@@ -334,12 +340,11 @@ export default function App() {
               <h2 className="mb-3 text-sm font-medium text-zinc-300">
                 New service
               </h2>
-              <form onSubmit={handleCreateService} className="mb-6 space-y-2">
+              <form onSubmit={handleCreateService} noValidate className="mb-6 space-y-2">
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Service name"
-                  required
                   className={`${inputClass} w-full`}
                 />
                 <input
@@ -411,13 +416,13 @@ export default function App() {
 
                   <form
                     onSubmit={(e) => handleDeploy(e)}
+                    noValidate
                     className="mb-6 flex flex-col gap-2 sm:flex-row"
                   >
                     <input
                       value={version}
                       onChange={(e) => setVersion(e.target.value)}
                       placeholder="Version, e.g. v1.2.0"
-                      required
                       className={`${inputClass} min-w-0 flex-1`}
                     />
                     <input
@@ -451,7 +456,7 @@ export default function App() {
                               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
                             />
                           </svg>
-                          Deploying...
+                          Deploying…
                         </>
                       ) : (
                         "Deploy"
