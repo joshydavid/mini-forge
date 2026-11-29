@@ -36,7 +36,7 @@ export default function Landing() {
             <span className="text-violet-400">Watch them stay healthy.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-zinc-400">
-            Mini-Forge is a small internal developer platform. Register a
+            Mini Forge is a small internal developer platform. Register a
             service, deploy a version, and see its status — healthy, deploying,
             or failed — from one dashboard.
           </p>
