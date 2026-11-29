@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: Mini-Forge API
+  description: A small internal developer platform — teams register a service, deploy a version, and watch its status from one dashboard.
+  version: 0.1.0
+servers:
+  - url: http://YOUR-VM-IP:8080
+    description: Ubuntu VM (local dev)
+tags:
+  - name: Services
+  - name: Deployments
+  - name: Health
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Health check
+      operationId: getHealth
+      responses:
+        '200':
+          description: Server is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /api/v1/services:
+    get:
+      tags: [Services]
+      summary: List services with latest deployment
+      description: Returns every service with its latest deployment version and status folded in. Served from the Redis cache when present (60s TTL).
+      operationId: listServices
+      security:
+        - XTeamAuth: []
+      responses:
+        '200':
+          description: List of services.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceWithLatest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Services]
+      summary: Create a service
+      operationId: createService
+      security:
+        - XTeamAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServiceRequest'
+      responses:
+        '201':
+          description: Service created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/services/{name}:
+    get:
+      tags: [Services]
+      summary: Get one service
+      description: Direct database lookup, no cache.
+      operationId: getService
+      security:
+        - XTeamAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+      responses:
+        '200':
+          description: The service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/services/{name}/deployments:
+    get:
+      tags: [Deployments]
+      summary: List a service's deployments
+      description: Newest first.
+      operationId: listDeployments
+      security:
+        - XTeamAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+      responses:
+        '200':
+          description: Deployments, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Deployment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Deployments]
+      summary: Create a deployment
+      description: Starts as `deploying`. Send `Idempotency-Key` to make retries safe — the same key returns the original deployment instead of creating a duplicate.
+      operationId: createDeployment
+      security:
+        - XTeamAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Unique key per deploy attempt. Retries reuse the same key.
+          schema:
+            type: string
+            example: deploy-checkout-v1.1.0-001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentRequest'
+      responses:
+        '201':
+          description: Deployment created (or the original, on a retry with the same key).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    XTeamAuth:
+      type: apiKey
+      in: header
+      name: X-Team
+      description: "Any non-empty value passes for now (auth stub). Example: platform"
+  parameters:
+    ServiceName:
+      name: name
+      in: path
+      required: true
+      description: The service name, e.g. payment.
+      schema:
+        type: string
+        example: payment
+  schemas:
+    Service:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: payment
+        repo_url:
+          type: string
+          example: https://github.com/joshydavid/mini-forge
+        owner_team:
+          type: string
+          example: platform
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ServiceWithLatest:
+      allOf:
+        - $ref: '#/components/schemas/Service'
+        - type: object
+          properties:
+            latest_version:
+              type: string
+              example: v1.0.0
+            latest_status:
+              type: string
+              enum: [healthy, deploying, failed]
+              example: healthy
+    CreateServiceRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: search
+        repo_url:
+          type: string
+          example: https://github.com/joshydavid/mini-forge
+        owner_team:
+          type: string
+          example: platform
+    Deployment:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 2
+        service_id:
+          type: integer
+          example: 2
+        version:
+          type: string
+          example: v1.1.0
+        status:
+          type: string
+          enum: [healthy, deploying, failed]
+          example: deploying
+        deployed_by:
+          type: string
+          example: joshydavid
+        deployed_at:
+          type: string
+          format: date-time
+    CreateDeploymentRequest:
+      type: object
+      required: [version, deployed_by]
+      properties:
+        version:
+          type: string
+          example: v1.1.0
+        deployed_by:
+          type: string
+          example: joshydavid
+  responses:
+    BadRequest:
+      description: Invalid request body or missing required field.
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: version and deployed_by are required
+    Unauthorized:
+      description: Missing X-Team header.
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: missing X-Team header
+    NotFound:
+      description: Service not found.
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: service not found
+    InternalError:
+      description: Something went wrong on the server.
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: could not list services
