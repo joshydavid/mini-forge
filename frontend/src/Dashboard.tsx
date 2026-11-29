@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
-import Landing from "./Landing";
 import {
   createDeployment,
   createService,
@@ -9,6 +8,8 @@ import {
 } from "./api";
 import type { Deployment, DeploymentStatus, Service } from "./types";
 import { Link } from "react-router-dom";
+
+const DEPLOYMENTS_PER_PAGE = 5;
 
 function statusPill(status: DeploymentStatus | undefined): string {
   if (status === "healthy")
@@ -30,10 +31,10 @@ const inputClass =
   "rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/40";
 
 export default function Dashboard() {
-  const [view, setView] = useState<"landing" | "dashboard">("landing");
   const [services, setServices] = useState<Service[]>([]);
   const [selected, setSelected] = useState<Service | null>(null);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [deployPage, setDeployPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -75,6 +76,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!selected) return;
+    setDeployPage(1);
     listDeployments(selected.name)
       .then(setDeployments)
       .catch((e: unknown) =>
@@ -135,6 +137,7 @@ export default function Dashboard() {
       setVersion("");
       await loadServices();
       setDeployments(await listDeployments(selected.name));
+      setDeployPage(1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to deploy");
     } finally {
@@ -161,6 +164,15 @@ export default function Dashboard() {
         : deploying > 0
           ? "deploying"
           : "normal";
+
+  const totalDeployPages = Math.max(
+    1,
+    Math.ceil(deployments.length / DEPLOYMENTS_PER_PAGE),
+  );
+  const pagedDeployments = deployments.slice(
+    (deployPage - 1) * DEPLOYMENTS_PER_PAGE,
+    deployPage * DEPLOYMENTS_PER_PAGE,
+  );
 
   return (
     <div className="min-h-screen bg-zinc-950 font-sans text-zinc-100">
@@ -541,7 +553,7 @@ export default function Dashboard() {
                     Deployments
                   </h3>
                   <div className="space-y-2">
-                    {deployments.map((d) => (
+                    {pagedDeployments.map((d) => (
                       <div
                         key={d.id}
                         className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm"
@@ -569,6 +581,79 @@ export default function Dashboard() {
                       </p>
                     )}
                   </div>
+
+                  {deployments.length > DEPLOYMENTS_PER_PAGE && (
+                    <div className="mt-8 flex items-center justify-between text-xs">
+                      <button
+                        onClick={() => setDeployPage((p) => Math.max(1, p - 1))}
+                        disabled={deployPage === 1}
+                        aria-label="Previous page"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        {Array.from(
+                          { length: totalDeployPages },
+                          (_, i) => i + 1,
+                        ).map((page) => (
+                          <button
+                            key={page}
+                            onClick={() => setDeployPage(page)}
+                            aria-label={`Page ${page}`}
+                            aria-current={
+                              page === deployPage ? "page" : undefined
+                            }
+                            className={`h-7 w-7 cursor-pointer rounded-lg border text-xs font-medium ${
+                              page === deployPage
+                                ? "border-violet-500 bg-violet-600 text-white"
+                                : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        onClick={() =>
+                          setDeployPage((p) =>
+                            Math.min(totalDeployPages, p + 1),
+                          )
+                        }
+                        disabled={deployPage === totalDeployPages}
+                        aria-label="Next page"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="m9 18 6-6-6-6" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </section>

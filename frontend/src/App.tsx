@@ -5,7 +5,8 @@ import Dashboard from "./Dashboard";
 function Footer() {
   return (
     <footer className="border-t border-zinc-800 bg-zinc-950 py-6 text-center text-xs text-zinc-500">
-      Mini Forge. A miniature Forge, built on Go, React, Postgres, Redis and K3s.
+      Mini Forge. A miniature Forge, built on Go, React, Postgres, Redis and
+      K3s.
     </footer>
   );
 }

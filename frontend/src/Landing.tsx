@@ -111,7 +111,8 @@ export default function Landing() {
               </span>
               <p className="text-sm font-semibold text-violet-400">Step 1</p>
               <p className="mt-3 text-base leading-relaxed text-zinc-400">
-                Create a service from the dashboard. Just give it a name, repo, owner team.
+                Create a service from the dashboard. Just give it a name, repo,
+                owner team.
               </p>
             </div>
             <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
@@ -130,9 +131,8 @@ export default function Landing() {
               </span>
               <p className="text-sm font-semibold text-violet-400">Step 3</p>
               <p className="mt-3 text-base leading-relaxed text-zinc-400">
-                Watch it flip to healthy or failed, if the rollout
-                doesn&apos;t pass its health check. The old version keeps
-                serving either way.
+                Watch it flip to healthy or failed, if the rollout doesn&apos;t
+                pass its health check. The old version keeps serving either way.
               </p>
             </div>
           </div>
@@ -157,7 +157,7 @@ export default function Landing() {
               {/* Dashboard header — logo + refresh button */}
               <div className="mb-4 flex items-center justify-between">
                 <span className="text-xl font-semibold tracking-tight">
-                  <span className="text-violet-400">Mini</span>-Forge
+                  <span className="text-violet-400 pr-1.5">Mini</span>Forge
                 </span>
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300">
                   <svg
