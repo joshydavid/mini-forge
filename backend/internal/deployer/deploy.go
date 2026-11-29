@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 )
@@ -49,7 +50,6 @@ type Deployer struct {
 // The version here is the git tag, e.g. "v1.3.0".
 
 func (d *Deployer) Deploy(ctx context.Context, name, version string) error {
-
 	image := "localhost/" + name + ":" + version
 
 	// 1. Build the image from services/<name>/Dockerfile
@@ -61,6 +61,17 @@ func (d *Deployer) Deploy(ctx context.Context, name, version string) error {
 
 	// 2. Import it into k3s's containerd
 	tarPath := "/tmp/" + name + "-" + version + ".tar"
+
+	// podman save refuses to write over an existing archive
+	// ("docker-archive doesn't support modifying existing images"),
+	// so remove the tar left by a previous deploy of this version.
+	if err := os.Remove(tarPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("rm old tar: %w", err)
+	}
+	// Clean up the tar after this deploy, success or failure,
+	// so /tmp doesn't fill up with stale archives.
+	defer os.Remove(tarPath)
+
 	save := exec.CommandContext(ctx, "podman", "save", image, "-o", tarPath)
 	if out, err := run(save); err != nil {
 		return fmt.Errorf("podman save: %w: %s", err, out)
