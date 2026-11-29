@@ -9,7 +9,7 @@ export default function Landing() {
       <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <span className="text-xl font-semibold tracking-tight">
-            <span className="text-violet-400">Mini</span>-Forge
+            <span className="text-violet-400 pr-1.5">Mini</span>Forge
           </span>
           <button
             onClick={onTryNow}
@@ -82,7 +82,7 @@ export default function Landing() {
               </span>
               <h3 className="text-lg font-semibold">Deploy a version</h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                Pick a version like v1.2.0 and hit Deploy. Mini-Forge builds the
+                Pick a version like v1.2.0 and hit Deploy. Mini Forge builds the
                 image, rolls it out on k3s, and waits for it to go healthy.
               </p>
             </div>
