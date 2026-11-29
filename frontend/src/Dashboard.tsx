@@ -552,15 +552,16 @@ export default function Dashboard() {
                   <h3 className="mb-3 text-sm font-medium text-zinc-300">
                     Deployments
                   </h3>
+
                   <div className="space-y-2">
                     {pagedDeployments.map((d) => (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm"
+                        className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
                       >
                         <span className="flex items-center gap-2">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(d.status)}`}
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(d.status)}`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${statusDot(d.status)}`}
@@ -569,9 +570,14 @@ export default function Dashboard() {
                           </span>
                           <span className="font-medium">{d.version}</span>
                         </span>
-                        <span className="text-zinc-400">
+                        <span className="text-xs text-zinc-400 sm:text-sm">
                           {d.deployed_by} &middot;{" "}
-                          {new Date(d.deployed_at).toLocaleString()}
+                          {new Date(d.deployed_at).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
                         </span>
                       </div>
                     ))}
