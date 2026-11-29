@@ -1,19 +1,52 @@
+// Command server is the Mini-Forge API: health check plus the
+// service endpoints, backed by Postgres and a Redis cache.
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
+
+	"github.com/joho/godotenv"
+	"github.com/joshydavid/mini-forge/backend/internal/cache"
+	"github.com/joshydavid/mini-forge/backend/internal/handlers"
+	"github.com/joshydavid/mini-forge/backend/internal/middleware"
+	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
-func healthz(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-}
-
 func main() {
+	_ = godotenv.Load()
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		log.Fatal("DATABASE_URL is not set")
+	}
+	redisAddr := os.Getenv("REDIS_ADDR")
+	if redisAddr == "" {
+		redisAddr = "localhost:6379"
+	}
+
+	ctx := context.Background()
+	st, err := store.New(ctx, dbURL)
+	if err != nil {
+		log.Fatalf("could not connect to postgres: %v", err)
+	}
+	c := cache.New(redisAddr)
+	svc := &handlers.ServicesHandler{Store: st, Cache: c}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", healthz)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	})
+
+	api := http.NewServeMux()
+	api.HandleFunc("POST /api/v1/services", svc.Create)
+	api.HandleFunc("GET /api/v1/services", svc.List)
+	api.HandleFunc("GET /api/v1/services/{name}", svc.GetByName)
+	mux.Handle("/api/v1/", middleware.RequireTeam(api))
+
 	log.Println("listening on :8080")
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }
