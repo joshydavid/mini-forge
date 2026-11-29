@@ -1,0 +1,502 @@
+import { useEffect, useState } from "react";
+import type { SubmitEvent } from "react";
+import {
+  createDeployment,
+  createService,
+  listDeployments,
+  listServices,
+} from "./api";
+import type { Deployment, DeploymentStatus, Service } from "./types";
+
+function statusPill(status: DeploymentStatus | undefined): string {
+  if (status === "healthy")
+    return "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20";
+  if (status === "deploying")
+    return "bg-amber-500/10 text-amber-400 ring-amber-500/20";
+  if (status === "failed") return "bg-red-500/10 text-red-400 ring-red-500/20";
+  return "bg-zinc-500/10 text-zinc-400 ring-zinc-500/20";
+}
+
+function statusDot(status: DeploymentStatus | undefined): string {
+  if (status === "healthy") return "bg-emerald-400";
+  if (status === "deploying") return "bg-amber-400 animate-pulse";
+  if (status === "failed") return "bg-red-400";
+  return "bg-zinc-500";
+}
+
+const inputClass =
+  "rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/40";
+
+export default function App() {
+  const [services, setServices] = useState<Service[]>([]);
+  const [selected, setSelected] = useState<Service | null>(null);
+  const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [name, setName] = useState("");
+  const [repoUrl, setRepoUrl] = useState("");
+  const [ownerTeam, setOwnerTeam] = useState("platform");
+
+  const [version, setVersion] = useState("");
+  const [deployedBy, setDeployedBy] = useState("Joshua Ang");
+  const [lastKey, setLastKey] = useState("");
+  const [isDeploying, setIsDeploying] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  async function loadServices() {
+    setIsRefreshing(true);
+    const started = Date.now();
+    try {
+      const data = await listServices();
+      setServices(data);
+      if (!selected && data.length > 0) setSelected(data[0]);
+      if (selected) {
+        const fresh = data.find((s) => s.name === selected.name);
+        if (fresh) setSelected(fresh);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load services");
+    } finally {
+      setLoading(false);
+      const elapsed = Date.now() - started;
+      if (elapsed < 500) await new Promise((r) => setTimeout(r, 500 - elapsed));
+      setIsRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    loadServices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    listDeployments(selected.name)
+      .then(setDeployments)
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : "Failed to load deployments"),
+      );
+  }, [selected]);
+
+  async function handleCreateService(e: SubmitEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      const created = await createService({
+        name,
+        repo_url: repoUrl,
+        owner_team: ownerTeam,
+      });
+      setName("");
+      setRepoUrl("");
+      await loadServices();
+      setSelected(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create service");
+    }
+  }
+
+  async function handleDeploy(e: SubmitEvent, retryKey?: string) {
+    e.preventDefault();
+    if (!selected) return;
+    setError("");
+    setIsDeploying(true);
+    const started = Date.now();
+    const key =
+      retryKey ??
+      `deploy-${selected.name}-${version}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    setLastKey(key);
+    try {
+      await createDeployment(
+        selected.name,
+        { version, deployed_by: deployedBy },
+        key,
+      );
+      setVersion("");
+      await loadServices();
+      setDeployments(await listDeployments(selected.name));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to deploy");
+    } finally {
+      const elapsed = Date.now() - started;
+      if (elapsed < 500) await new Promise((r) => setTimeout(r, 500 - elapsed));
+      setIsDeploying(false);
+    }
+  }
+
+  const healthy = services.filter((s) => s.latest_status === "healthy").length;
+  const deploying = services.filter(
+    (s) => s.latest_status === "deploying",
+  ).length;
+  const healthPct = services.length
+    ? Math.round((healthy / services.length) * 100)
+    : 0;
+
+  return (
+    <div className="min-h-screen bg-zinc-950 font-sans text-zinc-100">
+      <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+          <h1 className="text-xl font-semibold tracking-tight">
+            <span className="text-violet-400">Mini</span>-Forge
+          </h1>
+          <button
+            onClick={loadServices}
+            disabled={isRefreshing}
+            aria-label="Refresh"
+            title="Refresh"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={isRefreshing ? "animate-spin" : ""}
+            >
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+              <path d="M21 3v5h-5" />
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+              <path d="M8 16H3v5" />
+            </svg>
+          </button>
+          {/* <div className="flex items-center gap-3">
+            <span className="rounded-full bg-zinc-800 px-3 py-1 text-sm text-zinc-400">
+              platform
+            </span>
+            <button
+              onClick={loadServices}
+              aria-label="Refresh"
+              title="Refresh"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                <path d="M8 16H3v5" />
+              </svg>
+            </button>
+          </div> */}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wide text-zinc-400">
+                Services
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/10 text-violet-400">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+                  <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+                  <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+                </svg>
+              </span>
+            </div>
+            <p className="mt-1 text-2xl font-semibold">{services.length}</p>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wide text-zinc-400">
+                Healthy
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </span>
+            </div>
+            <p className="mt-1 text-2xl font-semibold text-emerald-400">
+              {healthy}
+            </p>
+            <p className="text-xs text-zinc-400">{healthPct}% of services</p>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wide text-zinc-400">
+                Deploying
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+                  <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+                  <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+                  <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+                </svg>
+              </span>
+            </div>
+            <p className="mt-1 text-2xl font-semibold text-amber-400">
+              {deploying}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wide text-zinc-400">
+                Health
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                </svg>
+              </span>
+            </div>
+            <p className="mt-1 text-2xl font-semibold">{healthPct}%</p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className="h-2 rounded-full bg-emerald-500"
+                style={{ width: `${healthPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {error}
+            {lastKey && (
+              <button
+                onClick={(e) => handleDeploy(e, lastKey)}
+                className="ml-3 cursor-pointer underline"
+              >
+                Retry with same key
+              </button>
+            )}
+          </div>
+        )}
+
+        {loading ? (
+          <p className="text-zinc-400">Loading services...</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+              <h2 className="mb-3 text-sm font-medium text-zinc-300">
+                New service
+              </h2>
+              <form onSubmit={handleCreateService} className="mb-6 space-y-2">
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Service name"
+                  required
+                  className={`${inputClass} w-full`}
+                />
+                <input
+                  value={repoUrl}
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  placeholder="Repo URL"
+                  className={`${inputClass} w-full`}
+                />
+                <input
+                  value={ownerTeam}
+                  onChange={(e) => setOwnerTeam(e.target.value)}
+                  placeholder="Owner team"
+                  className={`${inputClass} w-full`}
+                />
+                <button className="w-full cursor-pointer rounded-xl bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-500">
+                  Create service
+                </button>
+              </form>
+
+              <h2 className="mb-3 text-sm font-medium text-zinc-300">
+                Services
+              </h2>
+              <div className="space-y-2">
+                {services.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => setSelected(s)}
+                    className={`w-full cursor-pointer rounded-xl border px-3 py-3 text-left ${
+                      selected?.id === s.id
+                        ? "border-violet-500/60 bg-violet-500/10"
+                        : "border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/50"
+                    }`}
+                  >
+                    <span className="flex items-center justify-between">
+                      <span className="font-medium">{s.name}</span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(s.latest_status)}`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${statusDot(s.latest_status)}`}
+                        />
+                        {s.latest_status ?? "never deployed"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-sm text-zinc-400">
+                      {s.latest_version ? s.latest_version : "no version yet"}
+                    </span>
+                  </button>
+                ))}
+                {services.length === 0 && (
+                  <p className="text-sm text-zinc-400">No services yet.</p>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+              {!selected ? (
+                <p className="text-zinc-400">
+                  Select a service to see its deployments.
+                </p>
+              ) : (
+                <>
+                  <h2 className="text-lg font-semibold tracking-tight">
+                    {selected.name}
+                  </h2>
+                  <p className="mb-5 text-sm text-zinc-400">
+                    {selected.repo_url} &middot; {selected.owner_team}
+                  </p>
+
+                  <form
+                    onSubmit={(e) => handleDeploy(e)}
+                    className="mb-6 flex flex-col gap-2 sm:flex-row"
+                  >
+                    <input
+                      value={version}
+                      onChange={(e) => setVersion(e.target.value)}
+                      placeholder="Version, e.g. v1.2.0"
+                      required
+                      className={`${inputClass} min-w-0 flex-1`}
+                    />
+                    <input
+                      value={deployedBy}
+                      onChange={(e) => setDeployedBy(e.target.value)}
+                      placeholder="Deployed by"
+                      className={`${inputClass} w-full shrink-0 sm:w-40`}
+                    />
+                    <button
+                      disabled={isDeploying}
+                      className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isDeploying ? (
+                        <>
+                          <svg
+                            className="h-4 w-4 animate-spin"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                          >
+                            <circle
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                              className="opacity-25"
+                            />
+                            <path
+                              fill="currentColor"
+                              className="opacity-75"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                            />
+                          </svg>
+                          Deploying...
+                        </>
+                      ) : (
+                        "Deploy"
+                      )}
+                    </button>
+                  </form>
+
+                  <h3 className="mb-3 text-sm font-medium text-zinc-300">
+                    Deployments
+                  </h3>
+                  <div className="space-y-2">
+                    {deployments.map((d) => (
+                      <div
+                        key={d.id}
+                        className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(d.status)}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${statusDot(d.status)}`}
+                            />
+                            {d.status}
+                          </span>
+                          <span className="font-medium">{d.version}</span>
+                        </span>
+                        <span className="text-zinc-400">
+                          {d.deployed_by} &middot;{" "}
+                          {new Date(d.deployed_at).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                    {deployments.length === 0 && (
+                      <p className="text-sm text-zinc-400">
+                        No deployments yet.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
