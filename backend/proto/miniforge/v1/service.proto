@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package miniforge.v1;
+
+option go_package = "github.com/joshydavid/mini-forge/backend/gen/miniforge/v1;miniforgev1";
+
+service ServiceService {
+  rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
+  rpc GetService(GetServiceRequest) returns (Service);
+  rpc CreateService(CreateServiceRequest) returns (Service);
+}
+
+message Service {
+  int32 id = 1;
+  string name = 2;
+  string repo_url = 3;
+  string owner_team = 4;
+  string created_at = 5;
+  string updated_at = 6;
+}
+
+message ListServicesRequest {}
+
+message ListServicesResponse {
+  repeated Service services = 1;
+}
+
+message GetServiceRequest {
+  string name = 1;
+}
+
+message CreateServiceRequest {
+  string name = 1;
+  string repo_url = 2;
+  string owner_team = 3;
+}
