@@ -1,4 +1,4 @@
-# mini-forge
+# 🚀 Mini Forge
 
 A small internal developer platform — a miniature Forge. Teams register a
 service, deploy a version, and watch its status (healthy / deploying /
