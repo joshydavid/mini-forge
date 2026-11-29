@@ -1,20 +1,24 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
-
 	"github.com/joshydavid/mini-forge/backend/internal/cache"
+	"github.com/joshydavid/mini-forge/backend/internal/deployer"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
 // DeploymentsHandler serves deployment endpoints.
 type DeploymentsHandler struct {
-	Store *store.Store
-	Cache *cache.Cache
+	Store    *store.Store
+	Cache    *cache.Cache
+	Deployer *deployer.Deployer
 }
 
 type createDeploymentRequest struct {
@@ -51,6 +55,15 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	// A new deployment changes the folded list, so drop the cached copy.
 	_ = h.Cache.Del(r.Context(), servicesListKey)
+
+	// Fire the real rollout in the background: the HTTP request
+	// returns 201 immediately, the worker flips the row later.
+	// Only for a fresh deploying row — a retry returning an
+	// already-healthy deployment must not re-deploy.
+	if dep.Status == "deploying" {
+		go h.runDeploy(svc.Name, req.Version, dep.ID)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(dep)
@@ -74,4 +87,20 @@ func (h *DeploymentsHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(deps)
+}
+
+func (h *DeploymentsHandler) runDeploy(serviceName, version string, deploymentID int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	status := "healthy"
+	if err := h.Deployer.Deploy(ctx, serviceName, version); err != nil {
+		log.Printf("deploy %s %s failed: %v", serviceName, version, err)
+		status = "failed"
+	}
+	if err := h.Store.UpdateDeploymentStatus(ctx, deploymentID, status); err != nil {
+		log.Printf("update deployment %d status: %v", deploymentID, err)
+		return
+	}
+	_ = h.Cache.Del(ctx, servicesListKey)
 }

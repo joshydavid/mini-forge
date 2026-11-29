@@ -88,3 +88,11 @@ func (s *Store) LatestDeployment(ctx context.Context, serviceID int) (Deployment
 	).Scan(&d.ID, &d.ServiceID, &d.Version, &d.Status, &d.DeployedBy, &d.DeployedAt)
 	return d, err
 }
+
+// UpdateDeploymentStatus flips a deployment's status, e.g. deploying -> healthy.
+func (s *Store) UpdateDeploymentStatus(ctx context.Context, id int, status string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE deployments SET status = $1 WHERE id = $2`,
+		status, id)
+	return err
+}

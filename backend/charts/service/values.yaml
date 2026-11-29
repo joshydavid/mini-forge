@@ -1,0 +1,5 @@
+name: checkout
+image: localhost/checkout
+tag: v1.0.0
+replicas: 1
+port: 8080

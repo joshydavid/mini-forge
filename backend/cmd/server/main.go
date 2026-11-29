@@ -11,6 +11,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/joshydavid/mini-forge/backend/internal/cache"
+	"github.com/joshydavid/mini-forge/backend/internal/deployer"
 	"github.com/joshydavid/mini-forge/backend/internal/handlers"
 	"github.com/joshydavid/mini-forge/backend/internal/middleware"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
@@ -34,7 +35,14 @@ func main() {
 	}
 	c := cache.New(redisAddr)
 	svc := &handlers.ServicesHandler{Store: st, Cache: c}
-	deps := &handlers.DeploymentsHandler{Store: st, Cache: c}
+	deps := &handlers.DeploymentsHandler{
+		Store: st,
+		Cache: c,
+		Deployer: &deployer.Deployer{
+			ChartPath:   "charts/service",
+			ServicesDir: "services",
+		},
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
