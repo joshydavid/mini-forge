@@ -1,5 +1,9 @@
 # 🚀 Mini Forge
 
+<img width="1736" height="990" alt="Mini Forge" src="https://github.com/user-attachments/assets/9d1a498e-3dab-4f84-bf46-57bf7519c9f1" />
+<br />
+<br />
+
 A small internal developer platform — a miniature Forge. Teams register a
 service, deploy a version, and watch its status (healthy / deploying /
 failed) from one dashboard.
