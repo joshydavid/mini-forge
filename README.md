@@ -55,7 +55,7 @@ sequenceDiagram
 5. React frontend (reads served from cache)
 6. Helm + Terraform
 7. CI/CD + canary / blue-green
-8. Observability including cache metrics
+8. Observability including cache metrics + circuit breaker in deploy worker (wrap rollout-status call, 1–2s timeout, fallback to last-known status from Postgres, log state changes)
 9. LLM / agentic add-on
 10. Polish + resume bullet + STAR story
 
