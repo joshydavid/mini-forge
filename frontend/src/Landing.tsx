@@ -37,8 +37,8 @@ export default function Landing() {
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-zinc-400">
             Mini Forge is a small internal developer platform. Register a
-            service, deploy a version, and see its status — healthy, deploying,
-            or failed — from one dashboard.
+            service, deploy a version, and see its status. Healthy, deploying,
+            or failed, all from one dashboard.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <button
@@ -83,7 +83,7 @@ export default function Landing() {
               <h3 className="text-lg font-semibold">Deploy a version</h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                 Pick a version like v1.2.0 and hit Deploy. Mini Forge builds the
-                image, rolls it out on k3s, and waits for it to go healthy.
+                image, rolls it out on K3s, and waits for it to go healthy.
               </p>
             </div>
             <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">

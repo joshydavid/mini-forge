@@ -35,12 +35,19 @@ func main() {
 	}
 	c := cache.New(redisAddr)
 	svc := &handlers.ServicesHandler{Store: st, Cache: c}
+
+	registry := os.Getenv("MINI_FORGE_REGISTRY")
+	if registry == "" {
+		registry = "YOUR-VM-IP:5000"
+	}
+
 	deps := &handlers.DeploymentsHandler{
 		Store: st,
 		Cache: c,
 		Deployer: &deployer.Deployer{
 			ChartPath:   "charts/service",
 			ServicesDir: "services",
+			Registry:    registry,
 		},
 	}
 

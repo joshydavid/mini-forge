@@ -15,9 +15,12 @@ spec:
       containers:
         - name: {{ .Values.name }}
           image: "{{ .Values.image }}:{{ .Values.tag }}"
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ .Values.port }}
+          env:
+            - name: APP_VERSION
+              value: "{{ .Values.tag }}"
           livenessProbe:
             httpGet:
               path: /healthz

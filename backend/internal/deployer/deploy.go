@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // Deployer builds the image, imports it into k3s, then rolls it out.
 type Deployer struct {
 	ChartPath   string // e.g. "charts/service"
 	ServicesDir string // e.g. "services", relative to backend/
+	Registry    string // e.g. "YOUR-VM-IP:5000"
 }
 
 // REAL PLATFORM VERSION — not used in this demo:
@@ -49,8 +50,9 @@ type Deployer struct {
 // form) into runDeploy, and runDeploy into Deployer.Deploy.
 // The version here is the git tag, e.g. "v1.3.0".
 
-func (d *Deployer) Deploy(ctx context.Context, name, version string) error {
-	image := "localhost/" + name + ":" + version
+func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error {
+	team = strings.ToLower(strings.ReplaceAll(team, " ", "-"))
+	image := d.Registry + "/" + team + "/" + name + ":" + version
 
 	// 1. Build the image from services/<name>/Dockerfile
 	build := exec.CommandContext(ctx, "podman", "build",
@@ -59,32 +61,17 @@ func (d *Deployer) Deploy(ctx context.Context, name, version string) error {
 		return fmt.Errorf("podman build: %w: %s", err, out)
 	}
 
-	// 2. Import it into k3s's containerd
-	tarPath := "/tmp/" + name + "-" + version + ".tar"
-
-	// podman save refuses to write over an existing archive
-	// ("docker-archive doesn't support modifying existing images"),
-	// so remove the tar left by a previous deploy of this version.
-	if err := os.Remove(tarPath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("rm old tar: %w", err)
-	}
-	// Clean up the tar after this deploy, success or failure,
-	// so /tmp doesn't fill up with stale archives.
-	defer os.Remove(tarPath)
-
-	save := exec.CommandContext(ctx, "podman", "save", image, "-o", tarPath)
-	if out, err := run(save); err != nil {
-		return fmt.Errorf("podman save: %w: %s", err, out)
-	}
-	importCmd := exec.CommandContext(ctx, "sudo", "k3s", "ctr", "images", "import", tarPath)
-	if out, err := run(importCmd); err != nil {
-		return fmt.Errorf("k3s ctr import: %w: %s", err, out)
+	// 2. Push it to the local registry (was: podman save + k3s ctr import)
+	push := exec.CommandContext(ctx, "podman", "push",
+		"--tls-verify=false", image)
+	if out, err := run(push); err != nil {
+		return fmt.Errorf("podman push: %w: %s", err, out)
 	}
 
 	// 3. Helm upgrade + wait for rollout
 	helm := exec.CommandContext(ctx, "helm", "upgrade", "--install", name, d.ChartPath,
 		"--set", "name="+name,
-		"--set", "image=localhost/"+name,
+		"--set", "image="+d.Registry+"/"+team+"/"+name,
 		"--set", "tag="+version)
 	if out, err := run(helm); err != nil {
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)

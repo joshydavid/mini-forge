@@ -61,7 +61,7 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// Only for a fresh deploying row — a retry returning an
 	// already-healthy deployment must not re-deploy.
 	if dep.Status == "deploying" {
-		go h.runDeploy(svc.Name, req.Version, dep.ID)
+		go h.runDeploy(svc.OwnerTeam, svc.Name, req.Version, dep.ID)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -89,12 +89,12 @@ func (h *DeploymentsHandler) List(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(deps)
 }
 
-func (h *DeploymentsHandler) runDeploy(serviceName, version string, deploymentID int) {
+func (h *DeploymentsHandler) runDeploy(team, serviceName, version string, deploymentID int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	status := "healthy"
-	if err := h.Deployer.Deploy(ctx, serviceName, version); err != nil {
+	if err := h.Deployer.Deploy(ctx, team, serviceName, version); err != nil {
 		log.Printf("deploy %s %s failed: %v", serviceName, version, err)
 		status = "failed"
 	}
