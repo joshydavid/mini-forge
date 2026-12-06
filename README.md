@@ -16,28 +16,9 @@ Mini Forge hides all of that behind one platform. An engineer registers a servic
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U[Engineer] --> D[React Frontend<br/>list services, create service<br/>show deployment status]
-    U --> C[forge CLI<br/>Cobra, Go<br/>forge services, deploy]
-    D --> A[Go API<br/>REST 8080 + gRPC 50051<br/>X-Team auth, Idempotency-Key]
-    C --> A
-    A --> P[(PostgreSQL<br/>services, deployments)]
-    A --> R[(Redis Cache<br/>service list, 60s TTL<br/>invalidate on write)]
-    A --> DEP[Deployer<br/>internal/deployer]
-    DEP --> B[Podman build<br/>services name Dockerfile]
-    B --> REG[(Registry<br/><YOUR-VM-IP-ADDRESS>:5000<br/>team/name:tag)]
-    REG --> H[Helm<br/>charts/service]
-    H --> K[K3s on the VM<br/>runs API + frontend pods]
-    K --> POD[Service Pod<br/>apple-tv, healthz Ready]
-    K --> DEP
-    DEP --> P
-    P --> A
-    A --> D
-    A --> C
-```
+<img width="3600" height="2940" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/7d204a99-8334-485d-ad6c-8fd3653aa5c3" />
 
-## Deploy flow
+## How it Works
 
 Deploys go through a canary: the new version runs as a 1-replica canary, health-gated on rollout status, promoted only if healthy, otherwise deleted with stable untouched.
 
