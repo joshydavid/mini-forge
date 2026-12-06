@@ -4,8 +4,12 @@ info:
   description: A small internal developer platform — teams register a service, deploy a version, and watch its status from one dashboard.
   version: 0.1.0
 servers:
-  - url: http://YOUR-VM-IP:8080
-    description: Ubuntu VM (local dev)
+  - url: http://{host}:8080
+    description: Mini-Forge API
+    variables:
+      host:
+        default: localhost
+        description: Your VM IP or hostname
 tags:
   - name: Services
   - name: Deployments
@@ -89,7 +93,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Service'
+                $ref: '#/components/schemas/ServiceWithLatest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -136,7 +140,7 @@ paths:
           description: Unique key per deploy attempt. Retries reuse the same key.
           schema:
             type: string
-            example: deploy-checkout-v1.1.0-001
+            example: forge-cli-checkout-v1.3.0
       requestBody:
         required: true
         content:
@@ -239,7 +243,7 @@ components:
           example: deploying
         deployed_by:
           type: string
-          example: joshydavid
+          example: forge-cli
         deployed_at:
           type: string
           format: date-time
@@ -252,7 +256,7 @@ components:
           example: v1.1.0
         deployed_by:
           type: string
-          example: joshydavid
+          example: forge-cli
   responses:
     BadRequest:
       description: Invalid request body or missing required field.

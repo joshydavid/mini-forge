@@ -18,7 +18,7 @@ Deploy, inspect, and uninstall Mini-Forge services using the Helm chart.
 
 - **Deploy**:
   ```bash
-  helm upgrade --install <name> backend/charts/service/ --set name=<name> --set image=YOUR-VM-IP:5000/<team>/<name> --set tag=<version> --set replicas=1
+  helm upgrade --install <name> backend/charts/service/ --set name=<name> --set image=<YOUR-VM-IP-ADDRESS>:5000/<team>/<name> --set tag=<version> --set replicas=1
   ```
 
 - **Check status**:

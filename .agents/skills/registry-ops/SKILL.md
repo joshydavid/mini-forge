@@ -7,7 +7,7 @@ description: list, push, pull, and delete images in the local registry
 
 Manage images in the local Mini-Forge container registry.
 
-- **Address**: `YOUR-VM-IP:5000`
+- **Address**: `<YOUR-VM-IP-ADDRESS>:5000`
 - **Container name**: `registry`
 - **Volume**: `mini-forge-registry`
 - **Persistence**: Images live in the volume, not the container — only `podman volume rm mini-forge-registry` deletes them.
@@ -35,11 +35,11 @@ Manage images in the local Mini-Forge container registry.
 
 - **Push**:
   ```bash
-  podman push --tls-verify=false YOUR-VM-IP:5000/<team>/<name>:<version>
+  podman push --tls-verify=false <YOUR-VM-IP-ADDRESS>:5000/<team>/<name>:<version>
   ```
 - **Pull**:
   ```bash
-  podman pull --tls-verify=false YOUR-VM-IP:5000/<team>/<name>:<version>
+  podman pull --tls-verify=false <YOUR-VM-IP-ADDRESS>:5000/<team>/<name>:<version>
   ```
 
 ## Delete an Image

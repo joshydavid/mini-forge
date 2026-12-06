@@ -7,7 +7,7 @@ description: check and debug services running in k3s with kubectl
 
 Check and debug Mini-Forge services running in Kubernetes.
 
-- **Cluster**: Single-node `k3s` running on the VM, with local image registry at `YOUR-VM-IP:5000`.
+- **Cluster**: Single-node `k3s` running on the VM, with local image registry at `<YOUR-VM-IP-ADDRESS>:5000`.
 - **Execution environment**: `kubectl` runs on the VM, **not** on the Mac.
 - **Output rule**: After any `kubectl` command, explain what the output means in one line.
 

@@ -1,5 +1,5 @@
 name: app
-image: YOUR-VM-IP:5000/team-a/app
+image: <YOUR-VM-IP-ADDRESS>:5000/team-a/app
 tag: v0.0.0
 replicas: 1
 port: 8080

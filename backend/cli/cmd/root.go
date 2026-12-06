@@ -38,7 +38,7 @@ func Execute() {
 func init() {
 	baseURL = os.Getenv("MINI_FORGE_URL")
 	if baseURL == "" {
-		baseURL = "http://YOUR-VM-IP:8080"
+		baseURL = "http://localhost:8080"
 	}
 	rootCmd.PersistentFlags().StringVar(&baseURL, "url", baseURL, "Mini Forge backend URL")
 }

@@ -13,7 +13,7 @@ import (
 type Deployer struct {
 	ChartPath   string // e.g. "charts/service"
 	ServicesDir string // e.g. "services", relative to backend/
-	Registry    string // e.g. "YOUR-VM-IP:5000"
+	Registry    string // e.g. "localhost:5000"
 	execFn      func(ctx context.Context, name string, args ...string) (string, error)
 }
 

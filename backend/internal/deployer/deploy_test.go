@@ -74,12 +74,12 @@ func TestImageName(t *testing.T) {
 	}{
 		{
 			name:     "standard local registry",
-			registry: "YOUR-VM-IP:5000",
+			registry: "localhost:5000",
 			team:     "platform",
 			service:  "checkout",
 			version:  "v1.0.0",
-			wantRepo: "YOUR-VM-IP:5000/platform/checkout",
-			wantImg:  "YOUR-VM-IP:5000/platform/checkout:v1.0.0",
+			wantRepo: "localhost:5000/platform/checkout",
+			wantImg:  "localhost:5000/platform/checkout:v1.0.0",
 		},
 		{
 			name:     "team with spaces and capitals normalized",
@@ -137,11 +137,11 @@ func TestDeploy(t *testing.T) {
 			service: "checkout",
 			version: "v1.2.0",
 			wantCmds: []cmdCall{
-				{name: "podman", args: []string{"build", "-t", "YOUR-VM-IP:5000/apple-tv/checkout:v1.2.0", filepath.Join("services", "checkout")}},
-				{name: "podman", args: []string{"push", "--tls-verify=false", "YOUR-VM-IP:5000/apple-tv/checkout:v1.2.0"}},
-				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=YOUR-VM-IP:5000/apple-tv/checkout", "--set", "tag=v1.2.0", "--set", "replicas=1"}},
+				{name: "podman", args: []string{"build", "-t", "localhost:5000/apple-tv/checkout:v1.2.0", filepath.Join("services", "checkout")}},
+				{name: "podman", args: []string{"push", "--tls-verify=false", "localhost:5000/apple-tv/checkout:v1.2.0"}},
+				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=localhost:5000/apple-tv/checkout", "--set", "tag=v1.2.0", "--set", "replicas=1"}},
 				{name: "kubectl", args: []string{"rollout", "status", "deployment/checkout-canary", "--timeout=120s"}},
-				{name: "helm", args: []string{"upgrade", "--install", "checkout", "charts/service", "--set", "name=checkout", "--set", "image=YOUR-VM-IP:5000/apple-tv/checkout", "--set", "tag=v1.2.0"}},
+				{name: "helm", args: []string{"upgrade", "--install", "checkout", "charts/service", "--set", "name=checkout", "--set", "image=localhost:5000/apple-tv/checkout", "--set", "tag=v1.2.0"}},
 				{name: "kubectl", args: []string{"rollout", "status", "deployment/checkout", "--timeout=120s"}},
 				{name: "helm", args: []string{"uninstall", "checkout-canary"}},
 			},
@@ -154,7 +154,7 @@ func TestDeploy(t *testing.T) {
 			failAtCall:  1,
 			wantErrPart: "podman build",
 			wantCmds: []cmdCall{
-				{name: "podman", args: []string{"build", "-t", "YOUR-VM-IP:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
+				{name: "podman", args: []string{"build", "-t", "localhost:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
 			},
 		},
 		{
@@ -165,9 +165,9 @@ func TestDeploy(t *testing.T) {
 			failAtCall:  4,
 			wantErrPart: "canary rollout status",
 			wantCmds: []cmdCall{
-				{name: "podman", args: []string{"build", "-t", "YOUR-VM-IP:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
-				{name: "podman", args: []string{"push", "--tls-verify=false", "YOUR-VM-IP:5000/platform/checkout:v1.0.0"}},
-				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=YOUR-VM-IP:5000/platform/checkout", "--set", "tag=v1.0.0", "--set", "replicas=1"}},
+				{name: "podman", args: []string{"build", "-t", "localhost:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
+				{name: "podman", args: []string{"push", "--tls-verify=false", "localhost:5000/platform/checkout:v1.0.0"}},
+				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=localhost:5000/platform/checkout", "--set", "tag=v1.0.0", "--set", "replicas=1"}},
 				{name: "kubectl", args: []string{"rollout", "status", "deployment/checkout-canary", "--timeout=120s"}},
 				{name: "helm", args: []string{"uninstall", "checkout-canary"}},
 			},
@@ -180,11 +180,11 @@ func TestDeploy(t *testing.T) {
 			failAtCall:  5,
 			wantErrPart: "helm upgrade",
 			wantCmds: []cmdCall{
-				{name: "podman", args: []string{"build", "-t", "YOUR-VM-IP:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
-				{name: "podman", args: []string{"push", "--tls-verify=false", "YOUR-VM-IP:5000/platform/checkout:v1.0.0"}},
-				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=YOUR-VM-IP:5000/platform/checkout", "--set", "tag=v1.0.0", "--set", "replicas=1"}},
+				{name: "podman", args: []string{"build", "-t", "localhost:5000/platform/checkout:v1.0.0", filepath.Join("services", "checkout")}},
+				{name: "podman", args: []string{"push", "--tls-verify=false", "localhost:5000/platform/checkout:v1.0.0"}},
+				{name: "helm", args: []string{"install", "checkout-canary", "charts/service", "--set", "name=checkout-canary", "--set", "image=localhost:5000/platform/checkout", "--set", "tag=v1.0.0", "--set", "replicas=1"}},
 				{name: "kubectl", args: []string{"rollout", "status", "deployment/checkout-canary", "--timeout=120s"}},
-				{name: "helm", args: []string{"upgrade", "--install", "checkout", "charts/service", "--set", "name=checkout", "--set", "image=YOUR-VM-IP:5000/platform/checkout", "--set", "tag=v1.0.0"}},
+				{name: "helm", args: []string{"upgrade", "--install", "checkout", "charts/service", "--set", "name=checkout", "--set", "image=localhost:5000/platform/checkout", "--set", "tag=v1.0.0"}},
 				{name: "helm", args: []string{"uninstall", "checkout-canary"}},
 			},
 		},
@@ -196,7 +196,7 @@ func TestDeploy(t *testing.T) {
 			d := &Deployer{
 				ChartPath:   "charts/service",
 				ServicesDir: "services",
-				Registry:    "YOUR-VM-IP:5000",
+				Registry:    "localhost:5000",
 				execFn: func(_ context.Context, name string, args ...string) (string, error) {
 					gotCmds = append(gotCmds, cmdCall{name: name, args: args})
 					if tc.failAtCall > 0 && len(gotCmds) == tc.failAtCall {

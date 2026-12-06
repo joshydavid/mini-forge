@@ -6,7 +6,7 @@ Instructions for any AI agent working in this repo. Read this first.
 
 Mini Forge — a miniature internal developer platform. Teams register a service, deploy a version, watch its health from one dashboard.
 
-Stack: Go backend (REST 8080 + gRPC 50051), React/TypeScript frontend (Vite 5173), PostgreSQL, Redis, K3s, Helm, Podman, local registry at YOUR-VM-IP:5000.
+Stack: Go backend (REST 8080 + gRPC 50051), React/TypeScript frontend (Vite 5173), PostgreSQL, Redis, K3s, Helm, Podman, local registry at <YOUR-VM-IP-ADDRESS>:5000.
 
 ## Build, test, run
 
@@ -67,11 +67,11 @@ New versions deploy as a 1-replica canary first, health-gated, promoted only if 
 Manual steps, for debugging only — the deployer in `backend/internal/deployer/deploy.go` does this automatically:
 
 ```bash
-podman build -t YOUR-VM-IP:5000/<team>/<name>:<version> backend/services/<name>/
-podman push --tls-verify=false YOUR-VM-IP:5000/<team>/<name>:<version>
-helm install <name>-canary backend/charts/service/ --set name=<name>-canary --set image=YOUR-VM-IP:5000/<team>/<name> --set tag=<version> --set replicas=1
+podman build -t <YOUR-VM-IP-ADDRESS>:5000/<team>/<name>:<version> backend/services/<name>/
+podman push --tls-verify=false <YOUR-VM-IP-ADDRESS>:5000/<team>/<name>:<version>
+helm install <name>-canary backend/charts/service/ --set name=<name>-canary --set image=<YOUR-VM-IP-ADDRESS>:5000/<team>/<name> --set tag=<version> --set replicas=1
 kubectl rollout status deployment/<name>-canary --timeout=120s
-helm upgrade --install <name> backend/charts/service/ --set name=<name> --set image=YOUR-VM-IP:5000/<team>/<name> --set tag=<version>
+helm upgrade --install <name> backend/charts/service/ --set name=<name> --set image=<YOUR-VM-IP-ADDRESS>:5000/<team>/<name> --set tag=<version>
 helm uninstall <name>-canary
 ```
 
@@ -79,7 +79,7 @@ Team is lowercased, spaces become dashes. Image format is `<registry>/<team>/<na
 
 ## Registry
 
-Registry at YOUR-VM-IP:5000, container `registry`, volume `mini-forge-registry`.
+Registry at <YOUR-VM-IP-ADDRESS>:5000, container `registry`, volume `mini-forge-registry`.
 
 ```bash
 curl localhost:5000/v2/

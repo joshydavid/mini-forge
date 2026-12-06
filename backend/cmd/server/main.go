@@ -38,7 +38,7 @@ func main() {
 
 	registry := os.Getenv("MINI_FORGE_REGISTRY")
 	if registry == "" {
-		registry = "YOUR-VM-IP:5000"
+		registry = "localhost:5000"
 	}
 
 	deps := &handlers.DeploymentsHandler{

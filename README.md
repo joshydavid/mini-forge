@@ -26,7 +26,7 @@ flowchart LR
     A --> R[(Redis Cache<br/>service list, 60s TTL<br/>invalidate on write)]
     A --> DEP[Deployer<br/>internal/deployer]
     DEP --> B[Podman build<br/>services name Dockerfile]
-    B --> REG[(Registry<br/>YOUR-VM-IP:5000<br/>team/name:tag)]
+    B --> REG[(Registry<br/><YOUR-VM-IP-ADDRESS>:5000<br/>team/name:tag)]
     REG --> H[Helm<br/>charts/service]
     H --> K[K3s on the VM<br/>runs API + frontend pods]
     K --> POD[Service Pod<br/>apple-tv, healthz Ready]
@@ -96,6 +96,9 @@ sequenceDiagram
 | Registry | `registry:2` on `:5000` | Image store, `YOUR-VM-IP:5000` |
 
 ```bash
+# 0. copy the example env file and fill in your own values
+cp backend/.env.example backend/.env
+
 # 1. start the local registry
 podman run -d --name registry -p 5000:5000 \
   -v mini-forge-registry:/var/lib/registry \
