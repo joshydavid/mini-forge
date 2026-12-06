@@ -10,7 +10,7 @@ import (
 var baseURL string
 var rootCmd = &cobra.Command{
 	Use:   "forge",
-	Short: "Mini-Forge CLI",
+	Short: "Mini Forge CLI",
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Print(banner)
 		fmt.Println()
@@ -26,7 +26,7 @@ const banner = `
  | |   | |__| | | \ \| |__| | |____
  |_|    \____/|_|  \_\\_____|______|
 
-  🔥 Mini-Forge — Ship services. Watch them stay healthy.
+Mini Forge — Ship services. Watch them stay healthy.
 `
 
 func Execute() {
@@ -40,5 +40,5 @@ func init() {
 	if baseURL == "" {
 		baseURL = "http://YOUR-VM-IP:8080"
 	}
-	rootCmd.PersistentFlags().StringVar(&baseURL, "url", baseURL, "Mini-Forge backend URL")
+	rootCmd.PersistentFlags().StringVar(&baseURL, "url", baseURL, "Mini Forge backend URL")
 }

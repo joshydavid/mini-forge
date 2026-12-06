@@ -38,7 +38,7 @@ var deployCmd = &cobra.Command{
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Team", "platform")
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("cli-%s-%s", name, version))
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("forge-cli-%s-%s", name, version))
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -70,6 +70,7 @@ var deployCmd = &cobra.Command{
 		fmt.Fprintf(out, "  Status:    %s\n", dep.Status)
 		fmt.Fprintf(out, "  By:        %s\n", dep.DeployedBy)
 		fmt.Fprintf(out, "  At:        %s\n", dep.DeployedAt)
+		fmt.Fprintf(out, "  Response:  status: %s\n", resp.Status)
 		return nil
 	},
 }
