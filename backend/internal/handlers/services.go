@@ -115,6 +115,22 @@ func (h *ServicesHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetByName returns one service by name.
+// func (h *ServicesHandler) GetByName(w http.ResponseWriter, r *http.Request) {
+// 	svc, err := h.Store.GetByName(r.Context(), r.PathValue("name"))
+// 	if err != nil {
+// 		if errors.Is(err, pgx.ErrNoRows) {
+// 			http.Error(w, "service not found", http.StatusNotFound)
+// 			return
+// 		}
+// 		http.Error(w, "could not get service", http.StatusInternalServerError)
+// 		return
+// 	}
+
+// 	w.Header().Set("Content-Type", "application/json")
+// 	_ = json.NewEncoder(w).Encode(svc)
+// }
+
+// GetByName returns one service by name, with its latest deployment folded in.
 func (h *ServicesHandler) GetByName(w http.ResponseWriter, r *http.Request) {
 	svc, err := h.Store.GetByName(r.Context(), r.PathValue("name"))
 	if err != nil {
@@ -126,6 +142,12 @@ func (h *ServicesHandler) GetByName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	resp := serviceResponse{Service: svc}
+	if latest, err := h.Store.LatestDeployment(r.Context(), svc.ID); err == nil {
+		resp.LatestVersion = latest.Version
+		resp.LatestStatus = latest.Status
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(svc)
+	_ = json.NewEncoder(w).Encode(resp)
 }

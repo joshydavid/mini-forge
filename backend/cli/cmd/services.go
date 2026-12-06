@@ -20,6 +20,7 @@ type Service struct {
 var servicesCmd = &cobra.Command{
 	Use:   "services",
 	Short: "List services",
+	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		req, err := http.NewRequest("GET", baseURL+"/api/v1/services", nil)
 		if err != nil {
