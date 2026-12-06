@@ -18,14 +18,14 @@ var deployCmd = &cobra.Command{
 		name, version := args[0], args[1]
 		payload, _ := json.Marshal(map[string]string{
 			"version":     version,
-			"deployed_by": "cli",
+			"deployed_by": "forge-cli",
 		})
 		req, _ := http.NewRequest("POST",
 			baseURL+"/api/v1/services/"+name+"/deployments",
 			bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Team", "platform")
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("cli-%s-%s", name, version))
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("forge-cli-%s-%s", name, version))
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return err

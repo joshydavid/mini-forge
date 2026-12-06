@@ -61,28 +61,71 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 		return fmt.Errorf("podman build: %w: %s", err, out)
 	}
 
-	// 2. Push it to the local registry (was: podman save + k3s ctr import)
+	// 2. Push it to the local registry
 	push := exec.CommandContext(ctx, "podman", "push",
 		"--tls-verify=false", image)
 	if out, err := run(push); err != nil {
 		return fmt.Errorf("podman push: %w: %s", err, out)
 	}
 
-	// 3. Helm upgrade + wait for rollout
+	// 3. Canary: install <name>-canary, 1 replica, new tag
+	canary := name + "-canary"
+	if err := d.deployCanary(ctx, team, name, canary, version); err != nil {
+		return err
+	}
+
+	// 4. Health gate: wait for canary to be Ready
+	// If this fails, delete the canary and stop — stable untouched
+	rolloutCanary := exec.CommandContext(ctx, "kubectl", "rollout", "status",
+		"deployment/"+canary, "--timeout=120s")
+	if out, err := run(rolloutCanary); err != nil {
+		d.deleteCanary(ctx, canary) // best-effort cleanup
+		return fmt.Errorf("canary rollout status: %w: %s", err, out)
+	}
+
+	// 5. Promote: helm upgrade stable to the new version
 	helm := exec.CommandContext(ctx, "helm", "upgrade", "--install", name, d.ChartPath,
 		"--set", "name="+name,
 		"--set", "image="+d.Registry+"/"+team+"/"+name,
 		"--set", "tag="+version)
 	if out, err := run(helm); err != nil {
+		d.deleteCanary(ctx, canary)
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)
 	}
 
 	rollout := exec.CommandContext(ctx, "kubectl", "rollout", "status",
 		"deployment/"+name, "--timeout=120s")
 	if out, err := run(rollout); err != nil {
+		d.deleteCanary(ctx, canary)
 		return fmt.Errorf("rollout status: %w: %s", err, out)
 	}
+
+	// 6. Cleanup: canary did its job, delete it
+	d.deleteCanary(ctx, canary)
 	return nil
+}
+
+// deployCanary installs a second Deployment, <name>-canary,
+// 1 replica, with the new image tag. It is NOT attached to
+// the stable Service — the chart's Service selector uses
+// the release name, so apple-tv-canary gets its own selector.
+func (d *Deployer) deployCanary(ctx context.Context, team, name, canary, version string) error {
+	helm := exec.CommandContext(ctx, "helm", "install", canary, d.ChartPath,
+		"--set", "name="+canary,
+		"--set", "image="+d.Registry+"/"+team+"/"+name,
+		"--set", "tag="+version,
+		"--set", "replicas=1")
+	if out, err := run(helm); err != nil {
+		return fmt.Errorf("helm install canary: %w: %s", err, out)
+	}
+	return nil
+}
+
+// deleteCanary is best-effort: ignore its error, the caller
+// already has the real error to return.
+func (d *Deployer) deleteCanary(ctx context.Context, canary string) {
+	helm := exec.CommandContext(ctx, "helm", "uninstall", canary)
+	run(helm)
 }
 
 func run(cmd *exec.Cmd) (string, error) {
