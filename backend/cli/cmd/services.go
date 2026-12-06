@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/olekukonko/tablewriter"
 	"github.com/spf13/cobra"
 )
 
@@ -42,15 +43,16 @@ var servicesCmd = &cobra.Command{
 			return nil
 		}
 
-		fmt.Fprintf(out, "%-15s %-30s %-10s %-10s\n", "NAME", "TEAM", "VERSION", "STATUS")
+		table := tablewriter.NewTable(out)
+		table.Header("Name", "Team", "Version", "Status")
 		for _, s := range services {
 			status := s.LatestStatus
 			if status == "healthy" {
 				status = "✓ healthy"
 			}
-			fmt.Fprintf(out, "%-15s %-30s %-10s %-10s\n",
-				s.Name, s.OwnerTeam, s.LatestVersion, status)
+			table.Append(s.Name, s.OwnerTeam, s.LatestVersion, status)
 		}
+		table.Render()
 		return nil
 	},
 }

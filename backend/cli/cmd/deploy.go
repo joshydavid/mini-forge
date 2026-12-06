@@ -4,42 +4,77 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/spf13/cobra"
 )
 
+type deployResponse struct {
+	ID         int    `json:"id"`
+	ServiceID  int    `json:"service_id"`
+	Version    string `json:"version"`
+	Status     string `json:"status"`
+	DeployedBy string `json:"deployed_by"`
+	DeployedAt string `json:"deployed_at"`
+}
+
+var outputFormat string
+
 var deployCmd = &cobra.Command{
-	Use:   "deploy <service> <version>",
-	Short: "Deploy a service version",
+	Use:   "deploy [service] [version]",
+	Short: "Deploy a version of a service",
 	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name, version := args[0], args[1]
-		payload, _ := json.Marshal(map[string]string{
+		url := fmt.Sprintf("%s/api/v1/services/%s/deployments", baseURL, name)
+
+		body, _ := json.Marshal(map[string]string{
 			"version":     version,
 			"deployed_by": "forge-cli",
 		})
-		req, err := http.NewRequest("POST",
-			baseURL+"/api/v1/services/"+name+"/deployments",
-			bytes.NewReader(payload))
+		req, err := http.NewRequest("POST", url, bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Team", "platform")
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("forge-cli-%s-%s", name, version))
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("cli-%s-%s", name, version))
+
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return err
 		}
 		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-		fmt.Fprintf(cmd.OutOrStdout(), "status: %s\n%s\n", resp.Status, string(body))
+
+		if outputFormat == "json" {
+			var raw json.RawMessage
+			if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+				return err
+			}
+			fmt.Println(string(raw))
+			return nil
+		}
+
+		var dep deployResponse
+		if err := json.NewDecoder(resp.Body).Decode(&dep); err != nil {
+			return err
+		}
+
+		out := cmd.OutOrStdout()
+
+		fmt.Fprintln(out, "✓ Deploy started")
+		fmt.Fprintln(out, "────────────────────")
+		fmt.Fprintf(out, "  Service:   %s\n", name)
+		fmt.Fprintf(out, "  Version:   %s\n", dep.Version)
+		fmt.Fprintf(out, "  ID:        %d\n", dep.ID)
+		fmt.Fprintf(out, "  Status:    %s\n", dep.Status)
+		fmt.Fprintf(out, "  By:        %s\n", dep.DeployedBy)
+		fmt.Fprintf(out, "  At:        %s\n", dep.DeployedAt)
 		return nil
 	},
 }
 
 func init() {
+	deployCmd.Flags().StringVarP(&outputFormat, "output", "o", "", "Output format: json for raw API response")
 	rootCmd.AddCommand(deployCmd)
 }
