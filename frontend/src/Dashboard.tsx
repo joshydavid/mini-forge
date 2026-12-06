@@ -40,7 +40,6 @@ export default function Dashboard() {
   const [deployPage, setDeployPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
@@ -51,6 +50,11 @@ export default function Dashboard() {
   const [lastKey, setLastKey] = useState("");
   const [isDeploying, setIsDeploying] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Banner is derived from live data, not a one-time notice:
+  // it shows only while a deployment is actually queued,
+  // and disappears on the next refresh once it is healthy.
+  const hasQueued = deployments.some((d) => d.status === "queued");
 
   async function loadServices() {
     setIsRefreshing(true);
@@ -118,7 +122,6 @@ export default function Dashboard() {
     e.preventDefault();
     if (!selected) return;
     setError("");
-    setNotice("");
     if (!version.trim()) {
       setError("Version is required, e.g. v1.2.0.");
       return;
@@ -134,14 +137,11 @@ export default function Dashboard() {
       `deploy-${selected.name}-${version}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     setLastKey(key);
     try {
-      const dep = await createDeployment(
+      await createDeployment(
         selected.name,
         { version, deployed_by: deployedBy },
         key,
       );
-      if (dep.status === "queued") {
-        setNotice("Queued — waiting for the current deploy to finish");
-      }
       setVersion("");
       await loadServices();
       setDeployments(await listDeployments(selected.name));
@@ -388,9 +388,9 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {notice && (
+        {hasQueued && (
           <div className="mb-4 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-300">
-            {notice}
+            Queued — waiting for the current deployment to finish
           </div>
         )}
 
