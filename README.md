@@ -1,6 +1,6 @@
 <a id="top"></a>
 
-# 🚀 Mini Forge
+# 🔨 Mini Forge
 
 <img width="1736" height="990" alt="Mini Forge" src="https://github.com/user-attachments/assets/9d1a498e-3dab-4f84-bf46-57bf7519c9f1" />
 <br />
