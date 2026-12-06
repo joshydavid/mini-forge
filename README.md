@@ -16,7 +16,7 @@ Mini Forge hides all of that behind one platform. An engineer registers a servic
 
 ## Architecture
 
-<img width="3600" height="4720" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/2dd29b85-1bcf-4953-80a4-0496df5a2b36" />
+<img width="3581" height="4353" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/0c445dae-ec7f-43ca-984d-e80041d7800d" />
 
 ## How it Works
 
