@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,11 +32,21 @@ type DeploymentsHandler struct {
 	Store    DeploymentStore
 	Cache    Cache
 	Deployer Deployer
+
+	mu       sync.Mutex
+	locks    map[string]*sync.Mutex
+	inFlight map[string]bool
 }
 
 type createDeploymentRequest struct {
 	Version    string `json:"version"`
 	DeployedBy string `json:"deployed_by"`
+}
+
+var versionRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
+func validVersion(v string) bool {
+	return versionRe.MatchString(v)
 }
 
 // Create records a deployment for a service, starting as deploying.
@@ -59,11 +71,37 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error": "version and deployed_by are required"}`, http.StatusBadRequest)
 		return
 	}
+
+	if !validVersion(req.Version) {
+		http.Error(w, `{"error": "Version must be in the form vX.Y.Z, e.g. v1.0.0"}`, http.StatusBadRequest)
+		return
+	}
+
+	h.mu.Lock()
+	if h.inFlight == nil {
+		h.inFlight = make(map[string]bool)
+	}
+	queued := h.inFlight[svc.Name]
+	if !queued {
+		h.inFlight[svc.Name] = true
+	}
+	h.mu.Unlock()
+
 	dep, err := h.Store.CreateDeployment(r.Context(), svc.ID, req.Version, req.DeployedBy, r.Header.Get("Idempotency-Key"))
 	if err != nil {
+		h.mu.Lock()
+		delete(h.inFlight, svc.Name)
+		h.mu.Unlock()
 		http.Error(w, `{"error": "could not create deployment"}`, http.StatusInternalServerError)
 		return
 	}
+
+	// Show "queued" in the list, not just in the response.
+	if queued {
+		_ = h.Store.UpdateDeploymentStatus(r.Context(), dep.ID, "queued")
+		dep.Status = "queued"
+	}
+
 	// A new deployment changes the folded list, so drop the cached copy.
 	_ = h.Cache.Del(r.Context(), servicesListKey)
 
@@ -71,12 +109,21 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// returns 201 immediately, the worker flips the row later.
 	// Only for a fresh deploying row — a retry returning an
 	// already-healthy deployment must not re-deploy.
-	if dep.Status == "deploying" {
+	if dep.Status == "deploying" || dep.Status == "queued" {
 		go h.runDeploy(svc.OwnerTeam, svc.Name, req.Version, dep.ID)
+	} else {
+		// Idempotent retry: no worker will run, so clear inFlight.
+		h.mu.Lock()
+		delete(h.inFlight, svc.Name)
+		h.mu.Unlock()
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
+	if queued {
+		w.WriteHeader(http.StatusAccepted) // 202
+	} else {
+		w.WriteHeader(http.StatusCreated) // 201
+	}
 	_ = json.NewEncoder(w).Encode(dep)
 }
 
@@ -101,8 +148,20 @@ func (h *DeploymentsHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DeploymentsHandler) runDeploy(team, serviceName, version string, deploymentID int) {
+	lock := h.lockFor(serviceName)
+	lock.Lock()
+	defer lock.Unlock()
+
+	defer func() {
+		h.mu.Lock()
+		delete(h.inFlight, serviceName)
+		h.mu.Unlock()
+	}()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+
+	_ = h.Store.UpdateDeploymentStatus(ctx, deploymentID, "deploying")
 
 	status := "healthy"
 	if err := h.Deployer.Deploy(ctx, team, serviceName, version); err != nil {
@@ -114,4 +173,16 @@ func (h *DeploymentsHandler) runDeploy(team, serviceName, version string, deploy
 		return
 	}
 	_ = h.Cache.Del(ctx, servicesListKey)
+}
+
+func (h *DeploymentsHandler) lockFor(service string) *sync.Mutex {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.locks == nil {
+		h.locks = make(map[string]*sync.Mutex)
+	}
+	if _, ok := h.locks[service]; !ok {
+		h.locks[service] = &sync.Mutex{}
+	}
+	return h.locks[service]
 }

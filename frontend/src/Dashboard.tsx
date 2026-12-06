@@ -16,6 +16,8 @@ function statusPill(status: DeploymentStatus | undefined): string {
     return "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20";
   if (status === "deploying")
     return "bg-amber-500/10 text-amber-400 ring-amber-500/20";
+  if (status === "queued")
+    return "bg-sky-500/10 text-sky-400 ring-sky-500/20";
   if (status === "failed") return "bg-red-500/10 text-red-400 ring-red-500/20";
   return "bg-zinc-500/10 text-zinc-400 ring-zinc-500/20";
 }
@@ -23,6 +25,7 @@ function statusPill(status: DeploymentStatus | undefined): string {
 function statusDot(status: DeploymentStatus | undefined): string {
   if (status === "healthy") return "bg-emerald-400";
   if (status === "deploying") return "bg-amber-400 animate-pulse";
+  if (status === "queued") return "bg-sky-400 animate-pulse";
   if (status === "failed") return "bg-red-400";
   return "bg-zinc-500";
 }
@@ -37,6 +40,7 @@ export default function Dashboard() {
   const [deployPage, setDeployPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
@@ -114,6 +118,7 @@ export default function Dashboard() {
     e.preventDefault();
     if (!selected) return;
     setError("");
+    setNotice("");
     if (!version.trim()) {
       setError("Version is required, e.g. v1.2.0.");
       return;
@@ -129,11 +134,14 @@ export default function Dashboard() {
       `deploy-${selected.name}-${version}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     setLastKey(key);
     try {
-      await createDeployment(
+      const dep = await createDeployment(
         selected.name,
         { version, deployed_by: deployedBy },
         key,
       );
+      if (dep.status === "queued") {
+        setNotice("Queued — waiting for the current deploy to finish");
+      }
       setVersion("");
       await loadServices();
       setDeployments(await listDeployments(selected.name));
@@ -214,7 +222,6 @@ export default function Dashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
-        {/* System status banner — Vercel-style, at the top */}
         {!loading && systemStatus !== "none" && (
           <div
             className={`mb-6 flex items-center gap-3 rounded-2xl border px-4 py-3 ${
@@ -380,6 +387,12 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+
+        {notice && (
+          <div className="mb-4 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-300">
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 flex items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">

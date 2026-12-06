@@ -662,8 +662,9 @@ func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 				}
 				rec := httptest.NewRecorder()
 				h.Create(rec, req)
-				if rec.Code != http.StatusCreated {
-					t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+				// 201 = running now, 202 = queued behind another deploy.
+				if rec.Code != http.StatusCreated && rec.Code != http.StatusAccepted {
+					t.Fatalf("status = %d, want 201 or 202 (body: %s)", rec.Code, rec.Body.String())
 				}
 				var out store.Deployment
 				if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -672,12 +673,44 @@ func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 				return out
 			}
 
-			d1 := send(tc.key1)
-			select {
-			case <-st.statusUpdatedSignal:
-			case <-time.After(500 * time.Millisecond):
-				t.Fatalf("timed out waiting for first deploy")
+			// Wait until a deployment reaches a final status, not just
+			// the first status update (which is "deploying").
+			waitForFinalStatus := func(id int, want string) {
+				deadline := time.Now().Add(2 * time.Second)
+				for {
+					st.mu.Lock()
+					got := st.statusUpdates[id]
+					st.mu.Unlock()
+					if got == want {
+						return
+					}
+					if time.Now().After(deadline) {
+						t.Fatalf("timed out waiting for deployment %d to reach %q, got %q", id, want, got)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
 			}
+
+			// Wait until Deploy() has been called n times.
+			waitForDeployCalls := func(n int) {
+				deadline := time.Now().Add(2 * time.Second)
+				for {
+					dep.mu.Lock()
+					calls := len(dep.calls)
+					dep.mu.Unlock()
+					if calls == n {
+						return
+					}
+					if time.Now().After(deadline) {
+						t.Fatalf("timed out waiting for Deploy() calls: got %d, want %d", calls, n)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+
+			d1 := send(tc.key1)
+			waitForDeployCalls(1)
+			waitForFinalStatus(d1.ID, "healthy")
 
 			if tc.key1 != "" {
 				st.mu.Lock()
@@ -689,11 +722,8 @@ func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 
 			d2 := send(tc.key2)
 			if tc.wantDeployCalls == 2 {
-				select {
-				case <-st.statusUpdatedSignal:
-				case <-time.After(500 * time.Millisecond):
-					t.Fatalf("timed out waiting for second deploy")
-				}
+				waitForDeployCalls(2)
+				waitForFinalStatus(d2.ID, "healthy")
 			}
 
 			if tc.wantSameID && d1.ID != d2.ID {

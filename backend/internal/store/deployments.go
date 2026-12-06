@@ -60,7 +60,7 @@ func (s *Store) GetDeploymentByKey(ctx context.Context, key string) (Deployment,
 func (s *Store) ListDeployments(ctx context.Context, serviceID int) ([]Deployment, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, service_id, version, status, deployed_by, deployed_at
-		 FROM deployments WHERE service_id = $1 ORDER BY deployed_at DESC`,
+		 FROM deployments WHERE service_id = $1 ORDER BY id DESC`,
 		serviceID)
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (s *Store) LatestDeployment(ctx context.Context, serviceID int) (Deployment
 	var d Deployment
 	err := s.pool.QueryRow(ctx,
 		`SELECT id, service_id, version, status, deployed_by, deployed_at
-		 FROM deployments WHERE service_id = $1 ORDER BY deployed_at DESC LIMIT 1`,
+		 FROM deployments WHERE service_id = $1 ORDER BY id DESC LIMIT 1`,
 		serviceID,
 	).Scan(&d.ID, &d.ServiceID, &d.Version, &d.Status, &d.DeployedBy, &d.DeployedAt)
 	return d, err

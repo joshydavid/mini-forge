@@ -18,6 +18,10 @@ type deployResponse struct {
 	DeployedAt string `json:"deployed_at"`
 }
 
+type errorResponse struct {
+	Error string `json:"error"`
+}
+
 var outputFormat string
 
 var deployCmd = &cobra.Command{
@@ -46,6 +50,20 @@ var deployCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 
+		// Fail first — don't print "Deploy started" on a 400/404/500.
+		if resp.StatusCode >= 400 {
+			var errBody errorResponse
+			if err := json.NewDecoder(resp.Body).Decode(&errBody); err != nil {
+				return fmt.Errorf("deploy failed: %s", resp.Status)
+			}
+			if outputFormat == "json" {
+				fmt.Printf("{\"error\": %q}\n", errBody.Error)
+			} else {
+				fmt.Printf("✗ Deploy failed: %s\n", errBody.Error)
+			}
+			return fmt.Errorf("deploy failed: %s", errBody.Error)
+		}
+
 		if outputFormat == "json" {
 			var raw json.RawMessage
 			if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
@@ -62,7 +80,11 @@ var deployCmd = &cobra.Command{
 
 		out := cmd.OutOrStdout()
 
-		fmt.Fprintln(out, "✓ Deploy started")
+		if resp.StatusCode == http.StatusAccepted {
+			fmt.Println("⏳ Deploy queued — another deploy is running, yours will run next")
+		} else {
+			fmt.Println("✓ Deploy started")
+		}
 		fmt.Fprintln(out, "────────────────────")
 		fmt.Fprintf(out, "  Service:   %s\n", name)
 		fmt.Fprintf(out, "  Version:   %s\n", dep.Version)

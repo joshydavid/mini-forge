@@ -15,6 +15,7 @@ import (
 	"github.com/joshydavid/mini-forge/backend/internal/handlers"
 	"github.com/joshydavid/mini-forge/backend/internal/middleware"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -72,5 +73,6 @@ func newRouter(svc *handlers.ServicesHandler, deps *handlers.DeploymentsHandler)
 	api.HandleFunc("GET /api/v1/services/{name}/deployments", deps.List)
 
 	mux.Handle("/api/v1/", middleware.RequireTeam(api))
+	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 }

@@ -7,6 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/joshydavid/mini-forge/backend/internal/metrics"
 )
 
 // Deployer builds the image, imports it into k3s, then rolls it out.
@@ -74,31 +77,42 @@ func (d *Deployer) runCmd(ctx context.Context, name string, args ...string) (str
 // The version here is the git tag, e.g. "v1.3.0".
 
 func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error {
+	start := time.Now()
 	image := d.ImageName(team, name, version)
+
+	// helper: record duration + outcome once, at the end
+	finish := func(status, canaryResult string) {
+		metrics.DeployDuration.WithLabelValues(name).Observe(time.Since(start).Seconds())
+		metrics.DeploymentsTotal.WithLabelValues(name, status).Inc()
+		metrics.CanaryPromotionsTotal.WithLabelValues(name, canaryResult).Inc()
+	}
 
 	// 1. Build the image from services/<name>/Dockerfile
 	if out, err := d.runCmd(ctx, "podman", "build",
 		"-t", image, filepath.Join(d.ServicesDir, name)); err != nil {
+		finish("failed", "not_started")
 		return fmt.Errorf("podman build: %w: %s", err, out)
 	}
 
 	// 2. Push it to the local registry
 	if out, err := d.runCmd(ctx, "podman", "push",
 		"--tls-verify=false", image); err != nil {
+		finish("failed", "not_started")
 		return fmt.Errorf("podman push: %w: %s", err, out)
 	}
 
 	// 3. Canary: install <name>-canary, 1 replica, new tag
 	canary := name + "-canary"
 	if err := d.deployCanary(ctx, team, name, canary, version); err != nil {
+		finish("failed", "not_started")
 		return err
 	}
 
 	// 4. Health gate: wait for canary to be Ready
-	// If this fails, delete the canary and stop — stable untouched
 	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
 		"deployment/"+canary, "--timeout=120s"); err != nil {
 		d.deleteCanary(ctx, canary) // best-effort cleanup
+		finish("failed", "deleted")
 		return fmt.Errorf("canary rollout status: %w: %s", err, out)
 	}
 
@@ -108,17 +122,20 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 		"--set", "image="+d.ImageRepo(team, name),
 		"--set", "tag="+version); err != nil {
 		d.deleteCanary(ctx, canary)
+		finish("failed", "deleted")
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)
 	}
 
 	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
 		"deployment/"+name, "--timeout=120s"); err != nil {
 		d.deleteCanary(ctx, canary)
+		finish("failed", "deleted")
 		return fmt.Errorf("rollout status: %w: %s", err, out)
 	}
 
 	// 6. Cleanup: canary did its job, delete it
 	d.deleteCanary(ctx, canary)
+	finish("healthy", "promoted")
 	return nil
 }
 

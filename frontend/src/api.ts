@@ -14,13 +14,22 @@ const headers = {
 
 async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    throw new Error(await res.text());
+    const text = await res.text();
+    let message = text;
+    try {
+      const data = JSON.parse(text);
+      if (data.error) message = data.error;
+    } catch {
+      // not JSON, keep the raw text
+    }
+    throw new Error(message);
   }
   return res.json() as Promise<T>;
 }
-
 export function listServices(): Promise<Service[]> {
-  return fetch(`${BASE}/services`, { headers }).then(handle);
+  return fetch(`${BASE}/services`, { headers }).then((res) =>
+    handle<Service[]>(res),
+  );
 }
 
 export function createService(input: CreateServiceInput): Promise<Service> {
@@ -28,12 +37,12 @@ export function createService(input: CreateServiceInput): Promise<Service> {
     method: "POST",
     headers,
     body: JSON.stringify(input),
-  }).then(handle);
+  }).then((res) => handle<Service>(res));
 }
 
 export function listDeployments(serviceName: string): Promise<Deployment[]> {
   return fetch(`${BASE}/services/${serviceName}/deployments`, { headers }).then(
-    handle,
+    (res) => handle<Deployment[]>(res),
   );
 }
 
@@ -46,5 +55,5 @@ export function createDeployment(
     method: "POST",
     headers: { ...headers, "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(input),
-  }).then(handle);
+  }).then((res) => handle<Deployment>(res));
 }
