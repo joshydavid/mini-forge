@@ -4,9 +4,15 @@
 <br />
 <br />
 
-A small internal developer platform — a miniature Forge. Teams register a
-service, deploy a version, and watch its status (healthy / deploying /
-failed) from one dashboard.
+A small internal developer platform. A miniature Forge. Teams register a service, deploy a version, and watch its status from one dashboard.
+
+## Problem
+
+Deploying a service means touching too many things by hand - building an image, pushing it to a registry, writing Helm values, running `kubectl`, then checking if the pod is actually healthy. Every deploy is a manual checklist, and a bad release can break the live service before anyone notices.
+
+## Solution
+
+Mini Forge hides all of that behind one platform. An engineer registers a service, then deploys it from the dashboard or from the terminal with `forge deploy apple-tv v1.0.14`. Mini Forge builds the image, pushes it to the registry, runs a 1-replica canary, promotes it only if healthy, and shows the live status in the dashboard. One command, safe rollout, no manual `kubectl`.
 
 ## Architecture
 
@@ -73,20 +79,63 @@ sequenceDiagram
     A-->>C: apple-tv, v1.0.9, healthy
 ```
 
-## Plan (10 steps)
+## Setup
 
-1. Go API scaffold + health endpoint
-2. PostgreSQL schema + migrations
-3. Go REST endpoints + auth stub + Redis cache
-4. gRPC alongside REST
-5. React frontend (reads served from cache)
-6. Helm + Terraform
-7. CI/CD + canary / blue-green
-8. Observability including cache metrics + circuit breaker in deploy worker (wrap rollout-status call, 1–2s timeout, fallback to last-known status from Postgres, log state changes)
-9. LLM / agentic add-on
-10. Polish + resume bullet + STAR story
+**Prerequisites**
 
-## Why
+| Component | Version | For |
+|---|---|---|
+| Ubuntu VM (UTM, Apple Virtualization) | `26.04.1 LTS ARM64, 6GB RAM, 4 cores` | Where everything runs |
+| Go | `1.26.8` | API + forge CLI |
+| Podman | — | Build images, run the registry |
+| K3s | `v1.37.2` | Runs the service pods |
+| Helm | — | Deploys services to K3s |
+| PostgreSQL | — | Services + deployments |
+| Redis | — | Service list cache, 60s TTL |
+| Bun | — | Frontend dev server |
+| Registry | `registry:2` on `:5000` | Image store, `YOUR-VM-IP:5000` |
 
-Learning the platform engineer's job hands-on: making something
-complicated feel simple. Runs free on the Ubuntu VM (k3s, GitHub Actions).
+```bash
+# 1. start the local registry
+podman run -d --name registry -p 5000:5000 \
+  -v mini-forge-registry:/var/lib/registry \
+  --restart=always registry:2
+
+# 2. run the API
+cd backend
+go run ./cmd/server
+# REST on :8080, gRPC on :50051
+
+# 3. run the frontend
+cd frontend
+bun run dev
+# Vite on :5173
+
+# 4. build the CLI
+./scripts/build-forge.sh
+forge services
+forge service apple-tv
+forge deploy apple-tv v1.0.14
+```
+
+**Check what's running in K3s**
+
+```bash
+# pods, deployments, and services
+kubectl get pods
+kubectl get deployments
+kubectl get services
+
+# is a rollout finished yet?
+kubectl rollout status deployment/apple-tv --timeout=120s
+
+# what did a pod print?
+kubectl logs deployment/apple-tv
+
+# reach a service from your Mac
+kubectl port-forward --address 0.0.0.0 deployment/apple-tv 8081:8080
+# then open http://<YOUR-VM-IP-ADDRESS>:8081/healthz
+
+# what Helm releases exist?
+helm list
+```
