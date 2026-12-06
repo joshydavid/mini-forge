@@ -1,3 +1,5 @@
+<a id="top"></a>
+
 # 🚀 Mini Forge
 
 <img width="1736" height="990" alt="Mini Forge" src="https://github.com/user-attachments/assets/9d1a498e-3dab-4f84-bf46-57bf7519c9f1" />
@@ -12,7 +14,12 @@ Deploying a service means touching too many things by hand - building an image, 
 
 ## Solution
 
-Mini Forge hides all of that behind one platform. An engineer registers a service, then deploys it from the dashboard or from the terminal with `forge deploy apple-tv v1.0.14`. Mini Forge builds the image, pushes it to the registry, runs a 1-replica canary, promotes it only if healthy, and shows the live status in the dashboard. One command, safe rollout, no manual `kubectl`.
+Mini Forge hides all of that behind one platform. An engineer registers a service, then deploys it from the dashboard or from the terminal with `forge deploy apple-tv v1.0.14`
+
+Behind the scenes, Mini Forge builds the image, pushes it to the registry, runs a 1-replica canary, promotes it only if healthy, and shows the live status in the dashboard. 
+Otherwise, simply run `forge service apple-tv` in the terminal to check the live status without opening the dashboard.
+
+One command, safe rollout, no manual `kubectl`
 
 ## Architecture
 
@@ -133,3 +140,17 @@ kubectl port-forward --address 0.0.0.0 deployment/apple-tv 8081:8080
 # what Helm releases exist?
 helm list
 ```
+
+---
+
+<p align="center">
+    <img width="200" height="200" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
+</p>
+
+<p align="center">
+  <strong>Built by Joshua Ang</strong><br />
+  Infrastructure Software Engineer<br />
+  <a href="https://github.com/joshydavid">GitHub</a> · <a href="https://linkedin.com/in/joshydavid">LinkedIn</a> · <a href="https://joshydavid.com">joshydavid.com</a>
+</p>
+
+<p align="right"><a href="#top">↑ Back to top</a></p>
