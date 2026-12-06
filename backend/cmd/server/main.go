@@ -51,6 +51,13 @@ func main() {
 		},
 	}
 
+	mux := newRouter(svc, deps)
+
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+
+func newRouter(svc *handlers.ServicesHandler, deps *handlers.DeploymentsHandler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -65,7 +72,5 @@ func main() {
 	api.HandleFunc("GET /api/v1/services/{name}/deployments", deps.List)
 
 	mux.Handle("/api/v1/", middleware.RequireTeam(api))
-
-	log.Println("listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	return mux
 }

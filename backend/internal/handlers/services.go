@@ -3,19 +3,34 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joshydavid/mini-forge/backend/internal/cache"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
+// ServiceStore defines the store operations used by ServicesHandler.
+type ServiceStore interface {
+	Create(ctx context.Context, name, repoURL, ownerTeam string) (store.Service, error)
+	List(ctx context.Context) ([]store.Service, error)
+	LatestDeployment(ctx context.Context, serviceID int) (store.Deployment, error)
+	GetByName(ctx context.Context, name string) (store.Service, error)
+}
+
+// Cache defines the cache operations used by the handlers.
+type Cache interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+	Del(ctx context.Context, key string) error
+}
+
 // ServicesHandler serves the three service endpoints.
 type ServicesHandler struct {
-	Store *store.Store
-	Cache *cache.Cache
+	Store ServiceStore
+	Cache Cache
 }
 
 const servicesListKey = "services:list"

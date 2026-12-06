@@ -9,16 +9,27 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joshydavid/mini-forge/backend/internal/cache"
-	"github.com/joshydavid/mini-forge/backend/internal/deployer"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
+// DeploymentStore defines the store operations used by DeploymentsHandler.
+type DeploymentStore interface {
+	GetByName(ctx context.Context, name string) (store.Service, error)
+	CreateDeployment(ctx context.Context, serviceID int, version, deployedBy, idempotencyKey string) (store.Deployment, error)
+	ListDeployments(ctx context.Context, serviceID int) ([]store.Deployment, error)
+	UpdateDeploymentStatus(ctx context.Context, id int, status string) error
+}
+
+// Deployer defines the rollout operation triggered by DeploymentsHandler.
+type Deployer interface {
+	Deploy(ctx context.Context, team, name, version string) error
+}
+
 // DeploymentsHandler serves deployment endpoints.
 type DeploymentsHandler struct {
-	Store    *store.Store
-	Cache    *cache.Cache
-	Deployer *deployer.Deployer
+	Store    DeploymentStore
+	Cache    Cache
+	Deployer Deployer
 }
 
 type createDeploymentRequest struct {

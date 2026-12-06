@@ -20,9 +20,12 @@ var deployCmd = &cobra.Command{
 			"version":     version,
 			"deployed_by": "forge-cli",
 		})
-		req, _ := http.NewRequest("POST",
+		req, err := http.NewRequest("POST",
 			baseURL+"/api/v1/services/"+name+"/deployments",
 			bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Team", "platform")
 		req.Header.Set("Idempotency-Key", fmt.Sprintf("forge-cli-%s-%s", name, version))
@@ -32,7 +35,7 @@ var deployCmd = &cobra.Command{
 		}
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(resp.Body)
-		fmt.Printf("status: %s\n%s\n", resp.Status, string(body))
+		fmt.Fprintf(cmd.OutOrStdout(), "status: %s\n%s\n", resp.Status, string(body))
 		return nil
 	},
 }

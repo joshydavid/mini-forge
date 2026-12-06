@@ -14,6 +14,29 @@ type Deployer struct {
 	ChartPath   string // e.g. "charts/service"
 	ServicesDir string // e.g. "services", relative to backend/
 	Registry    string // e.g. "YOUR-VM-IP:5000"
+	execFn      func(ctx context.Context, name string, args ...string) (string, error)
+}
+
+// NormalizeTeam converts a team name to lowercase with spaces replaced by dashes.
+func NormalizeTeam(team string) string {
+	return strings.ToLower(strings.ReplaceAll(team, " ", "-"))
+}
+
+// ImageRepo returns the registry image repository "<registry>/<normalized-team>/<name>".
+func (d *Deployer) ImageRepo(team, name string) string {
+	return d.Registry + "/" + NormalizeTeam(team) + "/" + name
+}
+
+// ImageName returns the full image reference "<registry>/<normalized-team>/<name>:<version>".
+func (d *Deployer) ImageName(team, name, version string) string {
+	return d.ImageRepo(team, name) + ":" + version
+}
+
+func (d *Deployer) runCmd(ctx context.Context, name string, args ...string) (string, error) {
+	if d.execFn != nil {
+		return d.execFn(ctx, name, args...)
+	}
+	return run(exec.CommandContext(ctx, name, args...))
 }
 
 // REAL PLATFORM VERSION — not used in this demo:
@@ -51,20 +74,17 @@ type Deployer struct {
 // The version here is the git tag, e.g. "v1.3.0".
 
 func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error {
-	team = strings.ToLower(strings.ReplaceAll(team, " ", "-"))
-	image := d.Registry + "/" + team + "/" + name + ":" + version
+	image := d.ImageName(team, name, version)
 
 	// 1. Build the image from services/<name>/Dockerfile
-	build := exec.CommandContext(ctx, "podman", "build",
-		"-t", image, filepath.Join(d.ServicesDir, name))
-	if out, err := run(build); err != nil {
+	if out, err := d.runCmd(ctx, "podman", "build",
+		"-t", image, filepath.Join(d.ServicesDir, name)); err != nil {
 		return fmt.Errorf("podman build: %w: %s", err, out)
 	}
 
 	// 2. Push it to the local registry
-	push := exec.CommandContext(ctx, "podman", "push",
-		"--tls-verify=false", image)
-	if out, err := run(push); err != nil {
+	if out, err := d.runCmd(ctx, "podman", "push",
+		"--tls-verify=false", image); err != nil {
 		return fmt.Errorf("podman push: %w: %s", err, out)
 	}
 
@@ -76,26 +96,23 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 
 	// 4. Health gate: wait for canary to be Ready
 	// If this fails, delete the canary and stop — stable untouched
-	rolloutCanary := exec.CommandContext(ctx, "kubectl", "rollout", "status",
-		"deployment/"+canary, "--timeout=120s")
-	if out, err := run(rolloutCanary); err != nil {
+	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
+		"deployment/"+canary, "--timeout=120s"); err != nil {
 		d.deleteCanary(ctx, canary) // best-effort cleanup
 		return fmt.Errorf("canary rollout status: %w: %s", err, out)
 	}
 
 	// 5. Promote: helm upgrade stable to the new version
-	helm := exec.CommandContext(ctx, "helm", "upgrade", "--install", name, d.ChartPath,
+	if out, err := d.runCmd(ctx, "helm", "upgrade", "--install", name, d.ChartPath,
 		"--set", "name="+name,
-		"--set", "image="+d.Registry+"/"+team+"/"+name,
-		"--set", "tag="+version)
-	if out, err := run(helm); err != nil {
+		"--set", "image="+d.ImageRepo(team, name),
+		"--set", "tag="+version); err != nil {
 		d.deleteCanary(ctx, canary)
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)
 	}
 
-	rollout := exec.CommandContext(ctx, "kubectl", "rollout", "status",
-		"deployment/"+name, "--timeout=120s")
-	if out, err := run(rollout); err != nil {
+	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
+		"deployment/"+name, "--timeout=120s"); err != nil {
 		d.deleteCanary(ctx, canary)
 		return fmt.Errorf("rollout status: %w: %s", err, out)
 	}
@@ -110,12 +127,11 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 // the stable Service — the chart's Service selector uses
 // the release name, so apple-tv-canary gets its own selector.
 func (d *Deployer) deployCanary(ctx context.Context, team, name, canary, version string) error {
-	helm := exec.CommandContext(ctx, "helm", "install", canary, d.ChartPath,
+	if out, err := d.runCmd(ctx, "helm", "install", canary, d.ChartPath,
 		"--set", "name="+canary,
-		"--set", "image="+d.Registry+"/"+team+"/"+name,
+		"--set", "image="+d.ImageRepo(team, name),
 		"--set", "tag="+version,
-		"--set", "replicas=1")
-	if out, err := run(helm); err != nil {
+		"--set", "replicas=1"); err != nil {
 		return fmt.Errorf("helm install canary: %w: %s", err, out)
 	}
 	return nil
@@ -124,8 +140,7 @@ func (d *Deployer) deployCanary(ctx context.Context, team, name, canary, version
 // deleteCanary is best-effort: ignore its error, the caller
 // already has the real error to return.
 func (d *Deployer) deleteCanary(ctx context.Context, canary string) {
-	helm := exec.CommandContext(ctx, "helm", "uninstall", canary)
-	run(helm)
+	_, _ = d.runCmd(ctx, "helm", "uninstall", canary)
 }
 
 func run(cmd *exec.Cmd) (string, error) {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,9 +20,15 @@ type Service struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type dbPool interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 // Store wraps the connection pool.
 type Store struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 // New opens the pool. connString comes from DATABASE_URL.

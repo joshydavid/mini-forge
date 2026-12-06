@@ -15,10 +15,17 @@ import (
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
+// ServiceStore defines the persistence operations used by Server.
+type ServiceStore interface {
+	List(ctx context.Context) ([]store.Service, error)
+	GetByName(ctx context.Context, name string) (store.Service, error)
+	Create(ctx context.Context, name, repoURL, ownerTeam string) (store.Service, error)
+}
+
 // Server implements pb.ServiceServiceServer.
 type Server struct {
 	pb.UnimplementedServiceServiceServer
-	Store *store.Store
+	Store ServiceStore
 }
 
 // toProto converts a store row into the wire message.
