@@ -144,11 +144,11 @@ helm list
 ---
 
 <p align="center">
-    <img width="200" height="200" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
+    <img width="150" height="150" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
 </p>
 
 <p align="center">
-  <strong>Built by Joshua Ang</strong><br />
+  Built by <strong>Joshua Ang</strong><br />
   Infrastructure Software Engineer<br />
   <a href="https://github.com/joshydavid">GitHub</a> · <a href="https://linkedin.com/in/joshydavid">LinkedIn</a> · <a href="https://joshydavid.com">joshydavid.com</a>
 </p>
