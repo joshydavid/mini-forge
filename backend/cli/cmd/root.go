@@ -12,7 +12,8 @@ var rootCmd = &cobra.Command{
 	Use:   "forge",
 	Short: "Mini-Forge CLI",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println(banner)
+		fmt.Print(banner)
+		fmt.Println()
 		cmd.Help()
 	},
 }
