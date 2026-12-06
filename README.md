@@ -16,7 +16,7 @@ Mini Forge hides all of that behind one platform. An engineer registers a servic
 
 ## Architecture
 
-<img width="3600" height="2940" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/7d204a99-8334-485d-ad6c-8fd3653aa5c3" />
+<img width="3600" height="4720" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/2dd29b85-1bcf-4953-80a4-0496df5a2b36" />
 
 ## How it Works
 
@@ -59,6 +59,16 @@ sequenceDiagram
     A->>D: Read latest version + status
     A-->>C: apple-tv, v1.0.9, healthy
 ```
+## Tech Stack
+
+| Layer | Tech |
+|---|---|
+| Backend | Go, REST + gRPC |
+| CLI | Cobra (Go) |
+| Frontend | React + TypeScript, Vite, Tailwind, Bun |
+| Data | PostgreSQL, Redis |
+| Platform | K3s, Helm, Podman, Docker registry |
+| Observability | Prometheus, Grafana |
 
 ## Setup
 
