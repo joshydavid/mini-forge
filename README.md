@@ -168,5 +168,3 @@ helm list
   Infrastructure Software Engineer<br />
   <a href="https://github.com/joshydavid">GitHub</a> · <a href="https://linkedin.com/in/joshydavid">LinkedIn</a> · <a href="https://joshydavid.com">joshydavid.com</a>
 </p>
-
-<p align="right"><a href="#top">↑ Back to top</a></p><img width="3600" height="6976" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/ab162e46-65ac-4692-906c-329152a24a17" />
