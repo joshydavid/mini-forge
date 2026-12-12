@@ -157,7 +157,7 @@ kubectl port-forward --address 0.0.0.0 deployment/apple-tv 8081:8080
 helm list
 ```
 
-—
+---
 
 <p align="center">
     <img width="150" height="150" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
@@ -169,4 +169,4 @@ helm list
   <a href="https://github.com/joshydavid">GitHub</a> · <a href="https://linkedin.com/in/joshydavid">LinkedIn</a> · <a href="https://joshydavid.com">joshydavid.com</a>
 </p>
 
-<p align="right"><a href="#top">↑ Back to top</a></p><img width="3600" height="6976" alt="mini-forge-architecture-hires" src="https://github.com/user-attachments/assets/ab162e46-65ac-4692-906c-329152a24a17" />
+<p align="right"><a href="#top">↑ Back to top</a></p>
