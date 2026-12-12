@@ -30,4 +30,12 @@ var (
 		},
 		[]string{"service", "result"},
 	)
+
+	CacheRequestsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "mini_forge_cache_requests_total",
+			Help: "Total cache lookups, by result.",
+		},
+		[]string{"result"},
+	)
 )

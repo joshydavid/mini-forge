@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/joshydavid/mini-forge/backend/internal/metrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -44,7 +45,13 @@ func NewWithStore(store Store, ttl time.Duration) *Cache {
 
 // Get returns the cached value for key, or an error when there's no note.
 func (c *Cache) Get(ctx context.Context, key string) (string, error) {
-	return c.client.Get(ctx, key)
+	val, err := c.client.Get(ctx, key)
+	if err != nil {
+		metrics.CacheRequestsTotal.WithLabelValues("miss").Inc()
+		return "", err
+	}
+	metrics.CacheRequestsTotal.WithLabelValues("hit").Inc()
+	return val, nil
 }
 
 // Set writes key with the configured expiry.
