@@ -1,20 +1,26 @@
 import { useNavigate } from "react-router-dom";
 
+const glassCard =
+  "rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur";
+const glassButton =
+  "cursor-pointer rounded-xl border border-violet-400/30 bg-violet-500/20 text-sm font-medium text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur hover:bg-violet-500/30";
+const ghostButton =
+  "cursor-pointer rounded-xl border border-white/10 bg-white/5 text-sm font-medium text-zinc-200 backdrop-blur hover:bg-white/10";
+const gradientText =
+  "bg-gradient-to-r from-violet-300 via-cyan-300 to-pink-300 bg-clip-text text-transparent";
+
 export default function Landing() {
   const navigate = useNavigate();
   const onTryNow = () => navigate("/dashboard");
 
   return (
-    <div className="min-h-screen scroll-smooth bg-zinc-950 font-sans text-zinc-100">
-      <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+    <div className="min-h-screen scroll-smooth bg-[radial-gradient(ellipse_at_top_left,rgba(124,58,237,0.16),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(34,211,238,0.07),transparent_50%)] bg-zinc-950 font-sans text-zinc-100">
+      <header className="sticky top-2 z-10 px-4 pt-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-white/10 bg-white/[0.06] px-5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_44px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150">
           <span className="text-xl font-semibold tracking-tight">
-            <span className="text-violet-400 pr-1.5">Mini</span>Forge
+            <span className={`${gradientText} pr-1.5`}>Mini</span>Forge
           </span>
-          <button
-            onClick={onTryNow}
-            className="cursor-pointer rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
-          >
+          <button onClick={onTryNow} className={`${glassButton} px-4 py-2`}>
             Try now
           </button>
         </div>
@@ -23,7 +29,7 @@ export default function Landing() {
       <main className="mx-auto max-w-6xl px-4 sm:px-6">
         {/* Hero */}
         <section className="py-20 text-center sm:py-28">
-          <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-emerald-300 backdrop-blur">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
@@ -33,7 +39,7 @@ export default function Landing() {
           <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
             Ship services.
             <br />
-            <span className="text-violet-400">Watch them stay healthy.</span>
+            <span className={gradientText}>Watch them stay healthy.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-zinc-400">
             Mini Forge is a small internal developer platform. Register a
@@ -41,10 +47,7 @@ export default function Landing() {
             or failed, all from one dashboard.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <button
-              onClick={onTryNow}
-              className="cursor-pointer rounded-xl bg-violet-600 px-6 py-3 text-sm font-medium text-white hover:bg-violet-500"
-            >
+            <button onClick={onTryNow} className={`${glassButton} px-6 py-3`}>
               Try now
             </button>
             <button
@@ -53,7 +56,7 @@ export default function Landing() {
                   .getElementById("how-it-works")
                   ?.scrollIntoView({ behavior: "smooth" })
               }
-              className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-900 px-6 py-3 text-sm font-medium text-zinc-200 hover:bg-zinc-800"
+              className={`${ghostButton} px-6 py-3`}
             >
               How it works
             </button>
@@ -66,7 +69,7 @@ export default function Landing() {
             Features
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-2xl">
                 📦
               </span>
@@ -76,7 +79,7 @@ export default function Landing() {
                 whole setup. No config files to write by hand.
               </p>
             </div>
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-2xl">
                 🚀
               </span>
@@ -86,7 +89,7 @@ export default function Landing() {
                 image, rolls it out on K3s, and waits for it to go healthy.
               </p>
             </div>
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-2xl">
                 👁️
               </span>
@@ -105,7 +108,7 @@ export default function Landing() {
             How it works
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-2xl">
                 1️⃣
               </span>
@@ -115,7 +118,7 @@ export default function Landing() {
                 owner team.
               </p>
             </div>
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-2xl">
                 2️⃣
               </span>
@@ -125,7 +128,7 @@ export default function Landing() {
                 with Helm on K3s.
               </p>
             </div>
-            <div className="flex min-h-[220px] flex-col rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+            <div className={`${glassCard} flex min-h-[220px] flex-col p-8`}>
               <span className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-2xl">
                 3️⃣
               </span>
@@ -143,23 +146,23 @@ export default function Landing() {
           <h2 className="mb-6 text-center text-2xl font-bold tracking-tight">
             Preview
           </h2>
-          <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-violet-500/10">
+          <div className={`${glassCard} overflow-hidden shadow-[0_24px_70px_-20px_rgba(124,58,237,0.35)]`}>
             {/* Browser chrome */}
-            <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-4 py-3">
+            <div className="flex items-center gap-2 border-b border-white/5 bg-white/[0.03] px-4 py-3 backdrop-blur">
               <span className="h-3 w-3 rounded-full bg-red-500/80" />
               <span className="h-3 w-3 rounded-full bg-amber-500/80" />
               <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-              <span className="ml-3 rounded-lg bg-zinc-800 px-3 py-1 text-xs text-zinc-400">
+              <span className="ml-3 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-400 backdrop-blur">
                 mini-forge/dashboard
               </span>
             </div>
             <div className="p-4 sm:p-6">
               {/* Dashboard header — logo + refresh button */}
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-4 flex items-center justify-between rounded-full border border-white/10 bg-white/[0.06] px-5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150">
                 <span className="text-xl font-semibold tracking-tight">
-                  <span className="text-violet-400 pr-1.5">Mini</span>Forge
+                  <span className={`${gradientText} pr-1.5`}>Mini</span>Forge
                 </span>
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 backdrop-blur">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="20"
@@ -180,7 +183,7 @@ export default function Landing() {
               </div>
 
               {/* Status banner */}
-              <div className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
+              <div className={`${glassCard} mb-4 flex items-center gap-3 px-4 py-3`}>
                 <span className="relative flex h-3 w-3 shrink-0">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
@@ -195,21 +198,22 @@ export default function Landing() {
 
               {/* Stat cards */}
               <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <p className="text-xs uppercase tracking-wide text-zinc-400">
                     Services
                   </p>
                   <p className="mt-1 text-2xl font-semibold">4</p>
                 </div>
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <p className="text-xs uppercase tracking-wide text-zinc-400">
                     Healthy
                   </p>
                   <p className="mt-1 text-2xl font-semibold text-emerald-400">
                     4
                   </p>
+                  <p className="text-xs text-zinc-400">100% of services</p>
                 </div>
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <p className="text-xs uppercase tracking-wide text-zinc-400">
                     Deploying
                   </p>
@@ -217,7 +221,7 @@ export default function Landing() {
                     0
                   </p>
                 </div>
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <p className="text-xs uppercase tracking-wide text-zinc-400">
                     Health
                   </p>
@@ -231,7 +235,7 @@ export default function Landing() {
               {/* Two-column layout — like the real dashboard */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
                 {/* Left: new service + service list */}
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <p className="mb-3 text-sm font-medium text-zinc-300">
                     New service
                   </p>
@@ -242,7 +246,10 @@ export default function Landing() {
                     <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-500">
                       Repo URL
                     </div>
-                    <div className="rounded-xl bg-violet-600 px-3 py-2 text-center text-sm font-medium text-white">
+                    <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100">
+                      platform
+                    </div>
+                    <div className={`${glassButton} px-3 py-2 text-center`}>
                       Create service
                     </div>
                   </div>
@@ -251,7 +258,7 @@ export default function Landing() {
                     Services
                   </p>
                   <div className="space-y-2">
-                    <div className="rounded-xl border border-violet-500/60 bg-violet-500/10 px-3 py-3 text-sm">
+                    <div className="rounded-xl border border-violet-500/60 bg-violet-500/10 px-3 py-3 text-sm backdrop-blur">
                       <span className="flex items-center justify-between">
                         <span className="font-medium">checkout</span>
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
@@ -285,7 +292,7 @@ export default function Landing() {
                 </div>
 
                 {/* Right: selected service detail */}
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                <div className={`${glassCard} p-4`}>
                   <h3 className="text-lg font-semibold tracking-tight">
                     checkout
                   </h3>
@@ -300,7 +307,7 @@ export default function Landing() {
                     <div className="w-full shrink-0 rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100 sm:w-40">
                       Joshua Ang
                     </div>
-                    <div className="rounded-xl bg-violet-600 px-5 py-2 text-center text-sm font-medium text-white">
+                    <div className={`${glassButton} px-5 py-2 text-center`}>
                       Deploy
                     </div>
                   </div>
@@ -354,7 +361,7 @@ export default function Landing() {
 
         {/* Final CTA */}
         <section className="pb-20 text-center">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 px-6 py-10">
+          <div className={`${glassCard} px-6 py-10`}>
             <h2 className="text-2xl font-bold tracking-tight">
               Ready to deploy something?
             </h2>
@@ -364,7 +371,7 @@ export default function Landing() {
             </p>
             <button
               onClick={onTryNow}
-              className="mt-6 cursor-pointer rounded-xl bg-violet-600 px-6 py-3 text-sm font-medium text-white hover:bg-violet-500"
+              className={`${glassButton} mt-6 px-6 py-3`}
             >
               Try now
             </button>

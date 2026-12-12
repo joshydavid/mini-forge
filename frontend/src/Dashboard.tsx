@@ -8,6 +8,7 @@ import {
 } from "./api";
 import type { Deployment, DeploymentStatus, Service } from "./types";
 import { Link } from "react-router-dom";
+import AskForge from "./AskForge";
 
 const DEPLOYMENTS_PER_PAGE = 5;
 
@@ -183,14 +184,14 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-zinc-950 font-sans text-zinc-100">
-      <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,rgba(124,58,237,0.16),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(34,211,238,0.07),transparent_50%)] bg-zinc-950 font-sans text-zinc-100">
+      <header className="sticky top-2 z-10 px-4 pt-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-white/10 bg-white/[0.06] px-5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_44px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150">
           <Link
             to="/"
             className="cursor-pointer text-xl font-semibold tracking-tight"
           >
-            <span className="text-violet-400 pr-1.5">Mini</span>Forge
+            <span className="bg-gradient-to-r from-violet-300 via-cyan-300 to-pink-300 bg-clip-text pr-1.5 text-transparent">Mini</span>Forge
           </Link>
 
           <button
@@ -198,7 +199,7 @@ export default function Dashboard() {
             disabled={isRefreshing}
             aria-label="Refresh"
             title="Refresh"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -221,16 +222,10 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto max-w-6xl px-4 py-8">
         {!loading && systemStatus !== "none" && (
           <div
-            className={`mb-6 flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-              systemStatus === "normal"
-                ? "border-emerald-500/30 bg-emerald-500/10"
-                : systemStatus === "deploying"
-                  ? "border-amber-500/30 bg-amber-500/10"
-                  : "border-red-500/30 bg-red-500/10"
-            }`}
+            className="mb-6 flex items-center gap-3 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3 shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur"
           >
             <span className="relative flex h-3 w-3 shrink-0">
               <span
@@ -274,7 +269,7 @@ export default function Dashboard() {
         )}
 
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs uppercase tracking-wide text-zinc-400">
                 Services
@@ -300,7 +295,7 @@ export default function Dashboard() {
             <p className="mt-1 text-2xl font-semibold">{services.length}</p>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs uppercase tracking-wide text-zinc-400">
                 Healthy
@@ -328,7 +323,7 @@ export default function Dashboard() {
             <p className="text-xs text-zinc-400">{healthPct}% of services</p>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs uppercase tracking-wide text-zinc-400">
                 Deploying
@@ -357,7 +352,7 @@ export default function Dashboard() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-4">
             <div className="flex items-center justify-between">
               <p className="text-xs uppercase tracking-wide text-zinc-400">
                 Health
@@ -430,7 +425,7 @@ export default function Dashboard() {
           <p className="text-zinc-400">Loading services...</p>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+            <section className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-5">
               <h2 className="mb-3 text-sm font-medium text-zinc-300">
                 New service
               </h2>
@@ -457,7 +452,7 @@ export default function Dashboard() {
                   placeholder="Owner team"
                   className={`${inputClass} w-full`}
                 />
-                <button className="w-full cursor-pointer rounded-xl bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-500">
+                <button className="w-full cursor-pointer rounded-xl border border-violet-400/30 bg-violet-500/20 px-3 py-2 text-sm font-medium text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur hover:bg-violet-500/30">
                   Create service
                 </button>
               </form>
@@ -498,7 +493,7 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+            <section className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-5">
               {!selected ? (
                 <p className="text-zinc-400">
                   Select a service to see its deployments.
@@ -531,7 +526,7 @@ export default function Dashboard() {
                     />
                     <button
                       disabled={isDeploying}
-                      className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/20 px-5 py-2 text-sm font-medium text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur hover:bg-violet-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {isDeploying ? (
                         <>
@@ -607,7 +602,7 @@ export default function Dashboard() {
                         onClick={() => setDeployPage((p) => Math.max(1, p - 1))}
                         disabled={deployPage === 1}
                         aria-label="Previous page"
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
@@ -638,7 +633,7 @@ export default function Dashboard() {
                             }
                             className={`h-7 w-7 cursor-pointer rounded-lg border text-xs font-medium ${
                               page === deployPage
-                                ? "border-violet-500 bg-violet-600 text-white"
+                                ? "border-violet-400/40 bg-violet-500/25 text-violet-100 backdrop-blur"
                                 : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
                             }`}
                           >
@@ -655,7 +650,7 @@ export default function Dashboard() {
                         }
                         disabled={deployPage === totalDeployPages}
                         aria-label="Next page"
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
@@ -678,6 +673,7 @@ export default function Dashboard() {
             </section>
           </div>
         )}
+        <AskForge />
       </main>
     </div>
   );

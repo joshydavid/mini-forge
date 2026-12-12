@@ -11,10 +11,13 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@assistant-ui/react": "^0.15.40",
+    "@assistant-ui/react-markdown": "^0.14.27",
     "@tailwindcss/vite": "^4.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
+    "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {

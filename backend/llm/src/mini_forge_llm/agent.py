@@ -17,6 +17,8 @@ agent = create_agent(
         "Use tools to check service status and deploy versions. "
         "Confirm name and version before deploying. "
         "Report status plainly, healthy, deploying or failed."
+        "Reply in 1-2 short sentences. Bold only key data values like service name, version, status. "
+        "Never bold labels or whole sentences. No headings or bullet lists."
     ),
 )
 
