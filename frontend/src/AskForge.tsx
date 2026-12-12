@@ -91,7 +91,18 @@ function ToolCallView({ part }: { part: any }) {
   return (
     <div className="flex flex-col gap-2">
       <details className="group">
-        <summary className="cursor-pointer list-none font-mono text-[11px] text-zinc-600 hover:text-zinc-400">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-zinc-300">
+          {result === undefined ? (
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-400" aria-label="Running" />
+          ) : result && typeof result === "object" && "error" in result ? (
+            <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-400" aria-label="Failed">
+              <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </span>
+          ) : (
+            <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-400" aria-label="Done">
+              <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+            </span>
+          )}
           {part.toolName}({args}){" "}
           <span className="inline-block transition-transform group-open:rotate-90">›</span>
         </summary>
@@ -137,7 +148,7 @@ function Thread() {
       <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
         <ThreadPrimitive.Empty>
           <div className="flex flex-col gap-2">
-            <p className="bg-gradient-to-r from-blue-400 via-violet-400 to-pink-400 bg-clip-text pb-2 text-2xl font-medium text-transparent">Hello, Joshua</p>
+            <p className="bg-gradient-to-r from-blue-400 via-violet-400 to-pink-400 bg-clip-text pb-3 text-2xl font-medium text-transparent">Hello, Joshua</p>
             <p className="pb-2 text-sm text-zinc-400">Ask about services, or deploy a version.</p>
             {[
               "what services are running?",
