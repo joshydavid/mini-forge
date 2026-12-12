@@ -23,7 +23,7 @@ One command, safe rollout, no manual `kubectl`
 
 ## Architecture
 
-<img width="1600" height="1250" alt="mini-forge-architecture-llm" src="https://github.com/user-attachments/assets/8c10f9a9-9eb8-43a3-a3a7-45bd63c43d9d" />
+<img width="1600" height="1705" alt="mini-forge-architecture-llm" src="https://github.com/user-attachments/assets/d0a00c50-6717-460c-93e1-92af22199851" />
 
 ## How it Works
 
