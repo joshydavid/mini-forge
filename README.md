@@ -171,7 +171,7 @@ kubectl port-forward --address 0.0.0.0 deployment/apple-tv 8081:8080
 helm list
 ```
 
-—
+---
 
 <p align="center">
     <img width="150" height="150" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
