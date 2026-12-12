@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -19,6 +20,9 @@ import (
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
 	_ = godotenv.Load()
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -53,9 +57,8 @@ func main() {
 	}
 
 	mux := newRouter(svc, deps)
-
-	log.Println("listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	slog.Info("listening", "addr", ":8080")
+	log.Fatal(http.ListenAndServe(":8080", middleware.Logging(mux)))
 }
 
 func newRouter(svc *handlers.ServicesHandler, deps *handlers.DeploymentsHandler) http.Handler {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -80,11 +81,18 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 	start := time.Now()
 	image := d.ImageName(team, name, version)
 
-	// helper: record duration + outcome once, at the end
 	finish := func(status, canaryResult string) {
 		metrics.DeployDuration.WithLabelValues(name).Observe(time.Since(start).Seconds())
 		metrics.DeploymentsTotal.WithLabelValues(name, status).Inc()
 		metrics.CanaryPromotionsTotal.WithLabelValues(name, canaryResult).Inc()
+		slog.Info("deploy finished",
+			"service", name,
+			"team", team,
+			"version", version,
+			"outcome", status,
+			"canary", canaryResult,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
 	}
 
 	// 1. Build the image from services/<name>/Dockerfile
