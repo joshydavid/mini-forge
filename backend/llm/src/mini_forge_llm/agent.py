@@ -1,0 +1,38 @@
+"""LangGraph ops assistant. Model decides, tools act, loop until done."""
+
+from dotenv import load_dotenv
+from langchain.agents import create_agent
+from langchain_google_genai import ChatGoogleGenerativeAI
+
+from mini_forge_llm.tools import deploy_service, get_service, get_services
+
+load_dotenv()
+
+model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
+agent = create_agent(
+    model,
+    tools=[get_services, get_service, deploy_service],
+    system_prompt=(
+        "You are the Mini-Forge ops assistant. "
+        "Use tools to check service status and deploy versions. "
+        "Confirm name and version before deploying. "
+        "Report status plainly, healthy, deploying or failed."
+    ),
+)
+
+
+def extract_text(content) -> str:
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "") for block in content if isinstance(block, dict)
+        )
+    return str(content)
+
+
+if __name__ == "__main__":
+    while True:
+        q = input("you: ").strip()
+        if q in {"exit", "quit"}:
+            break
+        result = agent.invoke({"messages": [("user", q)]})
+        print("agent:", extract_text(result["messages"][-1].content))

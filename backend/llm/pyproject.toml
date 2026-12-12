@@ -1,0 +1,22 @@
+[project]
+name = "mini-forge-llm"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Joshua Ang", email = "joshuadavidang@outlook.sg" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "langchain>=1.6.0",
+    "langchain-google-genai>=4.6.0",
+    "langgraph>=1.3.3",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+mini-forge-llm = "mini_forge_llm:main"
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14.0"]
+build-backend = "uv_build"

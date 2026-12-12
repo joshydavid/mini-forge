@@ -17,6 +17,13 @@ frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 
+# Python / uv (backend/llm)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/llm/.env
+
 # secrets / local config
 .env
 backend/.env
