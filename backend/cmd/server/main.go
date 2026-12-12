@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/joho/godotenv"
 	"github.com/joshydavid/mini-forge/backend/internal/cache"
@@ -53,6 +54,7 @@ func main() {
 			ChartPath:   "charts/service",
 			ServicesDir: "services",
 			Registry:    registry,
+			Breaker:     deployer.NewCircuitBreaker(3, 30*time.Second),
 		},
 	}
 

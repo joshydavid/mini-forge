@@ -18,6 +18,7 @@ type Deployer struct {
 	ChartPath   string // e.g. "charts/service"
 	ServicesDir string // e.g. "services", relative to backend/
 	Registry    string // e.g. "localhost:5000"
+	Breaker     *CircuitBreaker
 	execFn      func(ctx context.Context, name string, args ...string) (string, error)
 }
 
@@ -117,8 +118,7 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 	}
 
 	// 4. Health gate: wait for canary to be Ready
-	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
-		"deployment/"+canary, "--timeout=120s"); err != nil {
+	if out, err := d.rolloutStatus(ctx, canary); err != nil {
 		d.deleteCanary(ctx, canary) // best-effort cleanup
 		finish("failed", "deleted")
 		return fmt.Errorf("canary rollout status: %w: %s", err, out)
@@ -134,8 +134,7 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)
 	}
 
-	if out, err := d.runCmd(ctx, "kubectl", "rollout", "status",
-		"deployment/"+name, "--timeout=120s"); err != nil {
+	if out, err := d.rolloutStatus(ctx, name); err != nil {
 		d.deleteCanary(ctx, canary)
 		finish("failed", "deleted")
 		return fmt.Errorf("rollout status: %w: %s", err, out)
@@ -174,4 +173,19 @@ func run(cmd *exec.Cmd) (string, error) {
 	cmd.Stderr = &out
 	err := cmd.Run()
 	return out.String(), err
+}
+
+func (d *Deployer) rolloutStatus(ctx context.Context, deployment string) (string, error) {
+	if d.Breaker == nil {
+		return d.runCmd(ctx, "kubectl", "rollout", "status",
+			"deployment/"+deployment, "--timeout=120s")
+	}
+	var out string
+	err := d.Breaker.Call(func() error {
+		var cmdErr error
+		out, cmdErr = d.runCmd(ctx, "kubectl", "rollout", "status",
+			"deployment/"+deployment, "--timeout=120s")
+		return cmdErr
+	})
+	return out, err
 }
