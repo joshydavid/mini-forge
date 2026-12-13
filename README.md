@@ -97,7 +97,7 @@ sequenceDiagram
 | Frontend | React + TypeScript, Vite, Tailwind, Bun, assistant-ui |
 | LLM | Python, LangGraph, FastAPI, Gemini |
 | Data | PostgreSQL, Redis |
-| Platform | K3s, Helm, Podman, container registry, Terraform |
+| Platform | K3s, Helm, Podman, Container Registry, Terraform |
 | Observability | Prometheus, Grafana, structured JSON logs (slog) |
 
 ## Setup
