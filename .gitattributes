@@ -1,2 +1,0 @@
-frontend/dist/** linguist-vendored
-*.generated.ts linguist-generated
