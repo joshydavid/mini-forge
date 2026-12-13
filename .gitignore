@@ -39,3 +39,8 @@ Thumbs.db
 # misc
 coverage
 /coverage/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
