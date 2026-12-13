@@ -97,7 +97,7 @@ sequenceDiagram
 | Frontend | React + TypeScript, Vite, Tailwind, Bun, assistant-ui |
 | LLM | Python, LangGraph, FastAPI, Gemini |
 | Data | PostgreSQL, Redis |
-| Platform | K3s, Helm, Podman, Docker registry |
+| Platform | K3s, Helm, Podman, Docker registry, Terraform |
 | Observability | Prometheus, Grafana, structured JSON logs (slog) |
 
 ## Setup
@@ -108,23 +108,26 @@ sequenceDiagram
 |---|---|---|
 | Ubuntu VM (UTM, Apple Virtualization) | `26.04.1 LTS ARM64, 6GB RAM, 4 cores` | Where everything runs |
 | Go | `1.26.8` | API + forge CLI |
-| Podman | — | Build images, run the registry |
+| Podman | — | Build images, run supporting containers |
 | K3s | `v1.37.2` | Runs the service pods |
 | Helm | — | Deploys services to K3s |
-| PostgreSQL | — | Services + deployments |
-| Redis | — | Service list cache, 60s TTL |
+| Terraform | — | Provision registry, PostgreSQL, Redis, Prometheus, Grafana |
 | Bun | — | Frontend dev server |
 | uv | — | Python LLM service |
-| Registry | `registry:2` on `:5000` | Image store, `YOUR-VM-IP:5000` |
 
 ```bash
 # 0. copy the example env file and fill in your own values
 cp backend/.env.example backend/.env
 
-# 1. start the local registry
-podman run -d --name registry -p 5000:5000 \
-  -v mini-forge-registry:/var/lib/registry \
-  --restart=always registry:2
+# 1. provision supporting infrastructure
+# registry, PostgreSQL, Redis, Prometheus, Grafana
+systemctl --user enable --now podman.socket
+cp infra/terraform.tfvars.example infra/terraform.tfvars
+# set postgres_password in infra/terraform.tfvars to match backend/.env
+cd infra
+terraform init
+terraform apply
+cd ..
 
 # 2. run the API
 cd backend
@@ -171,7 +174,7 @@ kubectl port-forward --address 0.0.0.0 deployment/apple-tv 8081:8080
 helm list
 ```
 
-—
+---
 
 <p align="center">
     <img width="150" height="150" alt="joshua" src="https://github.com/user-attachments/assets/658f2324-dd08-4ced-ad7b-71cf75e467bf" />
