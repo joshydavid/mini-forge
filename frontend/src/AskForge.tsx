@@ -9,9 +9,66 @@ import {
   WebSpeechDictationAdapter,
   type ChatModelAdapter,
 } from "@assistant-ui/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
+
+// crypto.randomUUID needs a secure context (HTTPS or localhost), and the
+// dashboard is served over plain HTTP from the VM, so fall back gracefully.
+function newId(): string {
+  return (
+    crypto.randomUUID?.() ??
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+// One thread per page load: survives modal close/reopen, so a pending
+// confirmation is still decidable. A page refresh starts a fresh thread.
+const threadId = newId();
+
+// Pending-confirmation flag shared by adapter, card, and composer.
+let pendingConfirmation = false;
+const pendingListeners = new Set<() => void>();
+function setPendingConfirmation(value: boolean) {
+  pendingConfirmation = value;
+  pendingListeners.forEach((notify) => notify());
+}
+function usePendingConfirmation() {
+  return useSyncExternalStore(
+    (notify) => {
+      pendingListeners.add(notify);
+      return () => pendingListeners.delete(notify);
+    },
+    () => pendingConfirmation,
+  );
+}
+
+// Confirmations already decided this page load, keyed by name:version,
+// so closing and reopening the modal does not ask again.
+const decidedDeploys = new Map<string, string>();
+
+type ChatResponse = {
+  reply: string;
+  tool_calls?: {
+    id: string;
+    name: string;
+    args: Record<string, unknown>;
+    result?: unknown;
+  }[];
+  status: "completed" | "awaiting_confirmation";
+  pending_confirmation: { name: string; version: string } | null;
+};
+
+async function postChat(path: string, body: unknown, signal?: AbortSignal): Promise<ChatResponse> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw new Error(`LLM server ${res.status}`);
+  return (await res.json()) as ChatResponse;
+}
 
 // Adapter: assistant-ui runtime -> Mini-Forge LLM server (/chat via Vite proxy)
 const adapter: ChatModelAdapter = {
@@ -19,22 +76,26 @@ const adapter: ChatModelAdapter = {
     const last = messages.at(-1);
     const text =
       last?.content.find((part) => part.type === "text")?.text ?? "";
-    const res = await fetch("/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
-      signal: abortSignal,
-    });
-    if (!res.ok) throw new Error(`LLM server ${res.status}`);
-    const data = (await res.json()) as {
-      reply: string;
-      tool_calls?: {
-        id: string;
-        name: string;
-        args: Record<string, unknown>;
-        result?: unknown;
-      }[];
-    };
+    const data = await postChat("/chat", { message: text, thread_id: threadId }, abortSignal);
+
+    if (data.status === "awaiting_confirmation" && data.pending_confirmation) {
+      setPendingConfirmation(true);
+      const { name, version } = data.pending_confirmation;
+      return {
+        content: [
+          { type: "text" as const, text: data.reply },
+          {
+            type: "tool-call" as const,
+            toolCallId: newId(),
+            toolName: "deploy_service",
+            args: { name, version },
+            argsText: JSON.stringify({ name, version }),
+            result: undefined,
+          },
+        ],
+      };
+    }
+
     return {
       content: [
         ...(data.tool_calls ?? []).map((c) => ({
@@ -88,6 +149,36 @@ function ToolCallView({ part }: { part: any }) {
     : result && typeof result === "object" && "name" in result
       ? [result as Service]
       : [];
+  const isPendingDeploy =
+    part.toolName === "deploy_service" && result === undefined;
+  const deployKey = `${part.args?.name}:${part.args?.version}`;
+  const [decisionState, setDecisionState] = useState<
+    "idle" | "sending" | "done"
+  >("idle");
+  const [outcome, setOutcome] = useState<string | null>(
+    () => decidedDeploys.get(deployKey) ?? null,
+  );
+
+  async function decide(decision: "approve" | "reject") {
+    setDecisionState("sending");
+    try {
+      const data = await postChat("/chat/resume", {
+        thread_id: threadId,
+        decision,
+      });
+      const text = data.reply.replaceAll("**", "");
+      decidedDeploys.set(deployKey, text);
+      setOutcome(text);
+      setDecisionState("done");
+      setPendingConfirmation(data.status === "awaiting_confirmation");
+    } catch {
+      const text = "That confirmation is no longer pending. Ask again to retry.";
+      decidedDeploys.set(deployKey, text);
+      setOutcome(text);
+      setDecisionState("done");
+      setPendingConfirmation(false);
+    }
+  }
   return (
     <div className="flex flex-col gap-2">
       <details className="group">
@@ -106,10 +197,36 @@ function ToolCallView({ part }: { part: any }) {
           {part.toolName}({args}){" "}
           <span className="inline-block transition-transform group-open:rotate-90">›</span>
         </summary>
-        <pre className="mt-1.5 overflow-x-auto rounded-lg bg-zinc-900 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-zinc-500">
-          {JSON.stringify(result, null, 2)}
-        </pre>
+        {result !== undefined && (
+          <pre className="mt-1.5 overflow-x-auto rounded-lg bg-zinc-900 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-zinc-500">
+            {JSON.stringify(result, null, 2)}
+          </pre>
+        )}
       </details>
+      {isPendingDeploy && (
+        <div className="flex flex-col gap-2 pt-0.5">
+          {outcome ? (
+            <p className="text-xs leading-relaxed text-zinc-400">{outcome}</p>
+          ) : (
+            <div className="flex gap-2">
+              <button
+                onClick={() => decide("approve")}
+                disabled={decisionState !== "idle"}
+                className="cursor-pointer rounded-full bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-100 shadow-[0_0_0_1px_rgba(167,139,250,0.55),0_0_18px_rgba(124,58,237,0.25)] backdrop-blur transition hover:bg-white/10 hover:shadow-[0_0_0_1px_rgba(167,139,250,0.8),0_0_24px_rgba(124,58,237,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Confirm deploy
+              </button>
+              <button
+                onClick={() => decide("reject")}
+                disabled={decisionState !== "idle"}
+                className="cursor-pointer rounded-full bg-white/[0.04] px-4 py-1.5 text-xs text-zinc-300 shadow-[0_0_0_1px_rgba(255,255,255,0.14)] backdrop-blur transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -143,6 +260,7 @@ function AssistantMessage() {
 }
 
 function Thread() {
+  const pending = usePendingConfirmation();
   return (
     <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
       <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
@@ -184,10 +302,12 @@ function Thread() {
       <ComposerPrimitive.Root className="m-3 flex h-14 shrink-0 items-center gap-2 rounded-full bg-[#282a2c] p-1.5 pl-2">
         <ComposerPrimitive.Input
           rows={1}
-          placeholder="Message"
+          disabled={pending}
+          placeholder={pending ? "Confirm or cancel the deploy above" : "Message"}
           className="h-10 max-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
         />
         <ComposerPrimitive.Dictate
+          disabled={pending}
           aria-label="Voice input"
           className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-zinc-700 text-zinc-300 hover:border-violet-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -197,6 +317,7 @@ function Thread() {
           </svg>
         </ComposerPrimitive.Dictate>
         <ComposerPrimitive.Send
+          disabled={pending}
           aria-label="Send message"
           className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-900/40 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
