@@ -30,12 +30,15 @@ agent = create_agent(
             }
         )
     ],
+    
     checkpointer=checkpointer,
     system_prompt=(
         "You are the Mini-Forge ops assistant. "
         "Use tools to check service status and deploy versions. "
         "Confirm name and version before deploying. "
-        "Report status plainly, healthy, deploying or failed."
+        "Report status plainly: healthy, deploying, queued or failed. "
+        "If a deploy is queued, say it is queued and waiting for the "
+        "current deployment to finish; never say it started or is deploying. "
         "Reply in 1-2 short sentences. Bold only key data values like service name, version, status. "
         "Never bold labels or whole sentences. No headings or bullet lists."
     ),

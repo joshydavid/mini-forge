@@ -44,4 +44,18 @@ def deploy_service(name: str, version: str) -> str:
         json={"version": version, "deployed_by": "llm-agent"},
         timeout=10,
     )
-    return r.text
+
+    if r.status_code == 202:
+        return (
+            f"status=queued: deploy of {name} {version} is queued, "
+            "waiting for the current deployment to finish. "
+            f"API response: {r.text}"
+        )
+
+    if r.status_code == 201:
+        return (
+            f"status=deploying: deploy of {name} {version} started. "
+            f"API response: {r.text}"
+        )
+
+    return f"status=error http={r.status_code}: {r.text}"
