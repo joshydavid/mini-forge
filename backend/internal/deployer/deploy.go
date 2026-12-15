@@ -113,13 +113,16 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 	// 3. Canary: install <name>-canary, 1 replica, new tag
 	canary := name + "-canary"
 	if err := d.deployCanary(ctx, team, name, canary, version); err != nil {
+		d.deleteCanary(ctx, canary) // clear any partial install
 		finish("failed", "not_started")
 		return err
 	}
+	// Canary is temporary on every path from here: promoted,
+	// failed health gate, or failed promote.
+	defer d.deleteCanary(ctx, canary)
 
 	// 4. Health gate: wait for canary to be Ready
 	if out, err := d.rolloutStatus(ctx, canary); err != nil {
-		d.deleteCanary(ctx, canary) // best-effort cleanup
 		finish("failed", "deleted")
 		return fmt.Errorf("canary rollout status: %w: %s", err, out)
 	}
@@ -129,19 +132,16 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 		"--set", "name="+name,
 		"--set", "image="+d.ImageRepo(team, name),
 		"--set", "tag="+version); err != nil {
-		d.deleteCanary(ctx, canary)
 		finish("failed", "deleted")
 		return fmt.Errorf("helm upgrade: %w: %s", err, out)
 	}
 
 	if out, err := d.rolloutStatus(ctx, name); err != nil {
-		d.deleteCanary(ctx, canary)
 		finish("failed", "deleted")
 		return fmt.Errorf("rollout status: %w: %s", err, out)
 	}
 
-	// 6. Cleanup: canary did its job, delete it
-	d.deleteCanary(ctx, canary)
+	// 6. Cleanup happens in the deferred deleteCanary above.
 	finish("healthy", "promoted")
 	return nil
 }
@@ -151,20 +151,28 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 // the stable Service — the chart's Service selector uses
 // the release name, so apple-tv-canary gets its own selector.
 func (d *Deployer) deployCanary(ctx context.Context, team, name, canary, version string) error {
-	if out, err := d.runCmd(ctx, "helm", "install", canary, d.ChartPath,
+	// upgrade --install, not install: a canary release leaked by a
+	// crashed or cancelled deploy is upgraded to the new tag
+	// instead of blocking every later deploy with a name clash.
+	if out, err := d.runCmd(ctx, "helm", "upgrade", "--install", canary, d.ChartPath,
 		"--set", "name="+canary,
 		"--set", "image="+d.ImageRepo(team, name),
 		"--set", "tag="+version,
 		"--set", "replicas=1"); err != nil {
-		return fmt.Errorf("helm install canary: %w: %s", err, out)
+		return fmt.Errorf("helm upgrade canary: %w: %s", err, out)
 	}
 	return nil
 }
 
-// deleteCanary is best-effort: ignore its error, the caller
-// already has the real error to return.
+// deleteCanary is best-effort: log its error, the caller already
+// has the real error to return. WithoutCancel so cleanup still
+// runs when the deploy context was cancelled or timed out.
 func (d *Deployer) deleteCanary(ctx context.Context, canary string) {
-	_, _ = d.runCmd(ctx, "helm", "uninstall", canary)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if out, err := d.runCmd(ctx, "helm", "uninstall", canary); err != nil {
+		slog.Warn("canary cleanup failed", "canary", canary, "error", err, "output", out)
+	}
 }
 
 func run(cmd *exec.Cmd) (string, error) {
