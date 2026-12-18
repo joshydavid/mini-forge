@@ -31,6 +31,22 @@ function statusDot(status: DeploymentStatus | undefined): string {
   return "bg-zinc-500";
 }
 
+function getPaginationItems(
+  current: number,
+  total: number,
+): Array<number | "ellipsis"> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  if (current <= 4) {
+    return [1, 2, 3, 4, 5, "ellipsis", total];
+  }
+  if (current >= total - 3) {
+    return [1, "ellipsis", total - 4, total - 3, total - 2, total - 1, total];
+  }
+  return [1, "ellipsis", current - 1, current, current + 1, "ellipsis", total];
+}
+
 const inputClass =
   "rounded-xl border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/40";
 
@@ -225,7 +241,7 @@ export default function Dashboard() {
       <main className="mx-auto max-w-6xl px-4 py-8">
         {!loading && systemStatus !== "none" && (
           <div
-            className="mb-6 flex items-center gap-3 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3 shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur"
+            className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3 shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur"
           >
             <span className="relative flex h-3 w-3 shrink-0">
               <span
@@ -407,7 +423,7 @@ export default function Dashboard() {
               <line x1="12" x2="12" y1="8" y2="12" />
               <line x1="12" x2="12.01" y1="16" y2="16" />
             </svg>
-            <span>
+            <span className="min-w-0 break-words">
               {error}
               {lastKey && (
                 <button
@@ -425,7 +441,7 @@ export default function Dashboard() {
           <p className="text-zinc-400">Loading services...</p>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
-            <section className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-5">
+            <section className="min-w-0 rounded-2xl border border-white/5 bg-white/[0.03] p-4 shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur sm:p-5">
               <h2 className="mb-3 text-sm font-medium text-zinc-300">
                 New service
               </h2>
@@ -471,10 +487,10 @@ export default function Dashboard() {
                         : "border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/50"
                     }`}
                   >
-                    <span className="flex items-center justify-between">
-                      <span className="font-medium">{s.name}</span>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate font-medium">{s.name}</span>
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(s.latest_status)}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(s.latest_status)}`}
                       >
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${statusDot(s.latest_status)}`}
@@ -482,7 +498,7 @@ export default function Dashboard() {
                         {s.latest_status ?? "never deployed"}
                       </span>
                     </span>
-                    <span className="mt-1 block text-sm text-zinc-400">
+                    <span className="mt-1 block truncate text-sm text-zinc-400">
                       {s.latest_version ? s.latest_version : "no version yet"}
                     </span>
                   </button>
@@ -493,17 +509,17 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/5 bg-white/[0.03] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur p-5">
+            <section className="min-w-0 rounded-2xl border border-white/5 bg-white/[0.03] p-4 shadow-[0_12px_36px_-16px_rgba(0,0,0,0.8)] backdrop-blur sm:p-5">
               {!selected ? (
                 <p className="text-zinc-400">
                   Select a service to see its deployments.
                 </p>
               ) : (
                 <>
-                  <h2 className="text-lg font-semibold tracking-tight">
+                  <h2 className="break-words text-lg font-semibold tracking-tight">
                     {selected.name}
                   </h2>
-                  <p className="mb-5 text-sm text-zinc-400">
+                  <p className="mb-5 break-words text-sm text-zinc-400">
                     {selected.repo_url} &middot; {selected.owner_team}
                   </p>
 
@@ -567,7 +583,7 @@ export default function Dashboard() {
                         key={d.id}
                         className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <span className="flex items-center gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
                           <span
                             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ${statusPill(d.status)}`}
                           >
@@ -576,9 +592,9 @@ export default function Dashboard() {
                             />
                             {d.status}
                           </span>
-                          <span className="font-medium">{d.version}</span>
+                          <span className="truncate font-medium">{d.version}</span>
                         </span>
-                        <span className="text-xs text-zinc-400 sm:text-sm">
+                        <span className="min-w-0 break-words text-xs text-zinc-400 sm:text-sm">
                           {d.deployed_by} &middot;{" "}
                           {new Date(d.deployed_at).toLocaleString(undefined, {
                             month: "short",
@@ -597,12 +613,12 @@ export default function Dashboard() {
                   </div>
 
                   {deployments.length > DEPLOYMENTS_PER_PAGE && (
-                    <div className="mt-8 flex items-center justify-between text-xs">
+                    <div className="mt-8 flex items-center justify-between gap-2 text-xs">
                       <button
                         onClick={() => setDeployPage((p) => Math.max(1, p - 1))}
                         disabled={deployPage === 1}
                         aria-label="Previous page"
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
@@ -619,27 +635,35 @@ export default function Dashboard() {
                         </svg>
                       </button>
 
-                      <div className="flex items-center gap-1">
-                        {Array.from(
-                          { length: totalDeployPages },
-                          (_, i) => i + 1,
-                        ).map((page) => (
-                          <button
-                            key={page}
-                            onClick={() => setDeployPage(page)}
-                            aria-label={`Page ${page}`}
-                            aria-current={
-                              page === deployPage ? "page" : undefined
-                            }
-                            className={`h-7 w-7 cursor-pointer rounded-lg border text-xs font-medium ${
-                              page === deployPage
-                                ? "border-violet-400/40 bg-violet-500/25 text-violet-100 backdrop-blur"
-                                : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
+                      <div className="flex min-w-0 flex-wrap items-center justify-center gap-1">
+                        {getPaginationItems(deployPage, totalDeployPages).map(
+                          (item, idx) =>
+                            item === "ellipsis" ? (
+                              <span
+                                key={`ellipsis-${idx}`}
+                                aria-hidden="true"
+                                className="px-1 text-zinc-500 select-none"
+                              >
+                                …
+                              </span>
+                            ) : (
+                              <button
+                                key={item}
+                                onClick={() => setDeployPage(item)}
+                                aria-label={`Page ${item}`}
+                                aria-current={
+                                  item === deployPage ? "page" : undefined
+                                }
+                                className={`h-7 min-w-7 cursor-pointer rounded-lg border px-1.5 text-xs font-medium ${
+                                  item === deployPage
+                                    ? "border-violet-400/40 bg-violet-500/25 text-violet-100 backdrop-blur"
+                                    : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            ),
+                        )}
                       </div>
 
                       <button
@@ -650,7 +674,7 @@ export default function Dashboard() {
                         }
                         disabled={deployPage === totalDeployPages}
                         aria-label="Next page"
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 backdrop-blur hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"

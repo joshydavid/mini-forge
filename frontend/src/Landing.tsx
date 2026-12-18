@@ -149,10 +149,10 @@ export default function Landing() {
           <div className={`${glassCard} overflow-hidden shadow-[0_24px_70px_-20px_rgba(124,58,237,0.35)]`}>
             {/* Browser chrome */}
             <div className="flex items-center gap-2 border-b border-white/5 bg-white/[0.03] px-4 py-3 backdrop-blur">
-              <span className="h-3 w-3 rounded-full bg-red-500/80" />
-              <span className="h-3 w-3 rounded-full bg-amber-500/80" />
-              <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-              <span className="ml-3 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-400 backdrop-blur">
+              <span className="h-3 w-3 shrink-0 rounded-full bg-red-500/80" />
+              <span className="h-3 w-3 shrink-0 rounded-full bg-amber-500/80" />
+              <span className="h-3 w-3 shrink-0 rounded-full bg-emerald-500/80" />
+              <span className="ml-3 min-w-0 truncate rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-400 backdrop-blur">
                 mini-forge/dashboard
               </span>
             </div>
@@ -183,7 +183,7 @@ export default function Landing() {
               </div>
 
               {/* Status banner */}
-              <div className={`${glassCard} mb-4 flex items-center gap-3 px-4 py-3`}>
+              <div className={`${glassCard} mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3`}>
                 <span className="relative flex h-3 w-3 shrink-0">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
@@ -235,7 +235,7 @@ export default function Landing() {
               {/* Two-column layout — like the real dashboard */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
                 {/* Left: new service + service list */}
-                <div className={`${glassCard} p-4`}>
+                <div className={`${glassCard} min-w-0 p-4`}>
                   <p className="mb-3 text-sm font-medium text-zinc-300">
                     New service
                   </p>
@@ -259,9 +259,9 @@ export default function Landing() {
                   </p>
                   <div className="space-y-2">
                     <div className="rounded-xl border border-violet-500/60 bg-violet-500/10 px-3 py-3 text-sm backdrop-blur">
-                      <span className="flex items-center justify-between">
-                        <span className="font-medium">checkout</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-medium">checkout</span>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                           healthy
                         </span>
@@ -269,9 +269,9 @@ export default function Landing() {
                       <span className="mt-1 block text-zinc-400">v1.3.0</span>
                     </div>
                     <div className="rounded-xl border border-zinc-800 px-3 py-3 text-sm">
-                      <span className="flex items-center justify-between">
-                        <span className="font-medium">payment</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-400 ring-1 ring-amber-500/20">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-medium">payment</span>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-400 ring-1 ring-amber-500/20">
                           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
                           deploying
                         </span>
@@ -279,9 +279,9 @@ export default function Landing() {
                       <span className="mt-1 block text-zinc-400">v2.1.0</span>
                     </div>
                     <div className="rounded-xl border border-zinc-800 px-3 py-3 text-sm">
-                      <span className="flex items-center justify-between">
-                        <span className="font-medium">search</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-medium">search</span>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                           healthy
                         </span>
@@ -292,11 +292,11 @@ export default function Landing() {
                 </div>
 
                 {/* Right: selected service detail */}
-                <div className={`${glassCard} p-4`}>
+                <div className={`${glassCard} min-w-0 p-4`}>
                   <h3 className="text-lg font-semibold tracking-tight">
                     checkout
                   </h3>
-                  <p className="mb-4 text-sm text-zinc-400">
+                  <p className="mb-4 break-words text-sm text-zinc-400">
                     github.com/mini-forge/checkout · platform
                   </p>
 
@@ -316,39 +316,39 @@ export default function Landing() {
                     Deployments
                   </p>
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm">
+                    <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                       <span className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                           healthy
                         </span>
                         <span className="font-medium">v1.3.0</span>
                       </span>
-                      <span className="text-zinc-400">
+                      <span className="text-xs text-zinc-400 sm:text-sm">
                         Joshua Ang · 29 Nov 2026
                       </span>
                     </div>
-                    <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm">
+                    <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                       <span className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/10 px-2 py-0.5 text-xs text-red-400 ring-1 ring-red-500/20">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-red-500/10 px-2 py-0.5 text-xs text-red-400 ring-1 ring-red-500/20">
                           <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
                           failed
                         </span>
                         <span className="font-medium">v1.2.0</span>
                       </span>
-                      <span className="text-zinc-400">
+                      <span className="text-xs text-zinc-400 sm:text-sm">
                         Joshua Ang · 29 Nov 2026
                       </span>
                     </div>
-                    <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm">
+                    <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-800/40 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                       <span className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 ring-1 ring-emerald-500/20">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                           healthy
                         </span>
                         <span className="font-medium">v1.1.0</span>
                       </span>
-                      <span className="text-zinc-400">
+                      <span className="text-xs text-zinc-400 sm:text-sm">
                         Joshua Ang · 29 Nov 2026
                       </span>
                     </div>

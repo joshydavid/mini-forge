@@ -180,7 +180,7 @@ function ToolCallView({ part }: { part: any }) {
     }
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-zinc-300">
           {result === undefined ? (
@@ -244,7 +244,7 @@ function UserMessage() {
 function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="flex justify-start">
-      <div className="flex w-full flex-col gap-2.5 text-sm leading-relaxed text-zinc-200">
+      <div className="flex w-full min-w-0 flex-col gap-2.5 text-sm leading-relaxed text-zinc-200">
         <MessagePrimitive.Parts>
           {({ part }) =>
             part.type === "text" ? (
@@ -353,7 +353,7 @@ export default function AskForge() {
             onClick={() => setOpen(false)}
           />
         )}
-        <AssistantModalPrimitive.Anchor className="fixed right-6 bottom-6 z-50">
+        <AssistantModalPrimitive.Anchor className="fixed right-4 bottom-4 z-50 sm:right-6 sm:bottom-6">
           <AssistantModalPrimitive.Trigger
             aria-label="Open Ask Forge"
             className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-violet-900 bg-zinc-900 shadow-[0_10px_28px_-8px_rgba(124,58,237,0.45)] transition hover:border-violet-700 hover:scale-105"
@@ -361,7 +361,7 @@ export default function AskForge() {
             <span aria-hidden="true" className="h-7 w-7 rounded-full bg-gradient-to-br from-violet-500 via-cyan-400 to-pink-400 bg-[length:200%_200%] animate-pulse [animation-duration:4s] shadow-[0_0_18px_rgba(167,139,250,0.55)]" />
           </AssistantModalPrimitive.Trigger>
         </AssistantModalPrimitive.Anchor>
-        <AssistantModalPrimitive.Content side="top" align="end" sideOffset={12} style={{ background: "linear-gradient(160deg,#3b2f5e,#1e1f20 45%,#241d3d)", backgroundSize: "200% 200%", animation: "askforge-bg 12s ease-in-out infinite alternate" }} className="z-50 flex h-[640px] max-h-[calc(100vh-7rem)] w-[460px] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-3xl border border-white/10  shadow-[0_16px_44px_-14px_rgba(124,58,237,0.28),0_12px_28px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+        <AssistantModalPrimitive.Content side="top" align="end" sideOffset={12} style={{ background: "linear-gradient(160deg,#3b2f5e,#1e1f20 45%,#241d3d)", backgroundSize: "200% 200%", animation: "askforge-bg 12s ease-in-out infinite alternate" }} className="z-50 flex h-[640px] max-h-[calc(100dvh-6rem)] w-[460px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-white/10 shadow-[0_16px_44px_-14px_rgba(124,58,237,0.28),0_12px_28px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:max-h-[calc(100vh-7rem)] sm:max-w-[calc(100vw-3rem)]">
           <div className="flex items-center justify-between px-5 py-4">
             <p className="bg-gradient-to-r from-violet-300 via-cyan-300 to-pink-300 bg-clip-text text-lg font-semibold text-transparent">Ask Forge</p>
             <button aria-label="Close chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full cursor-pointer text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100">
