@@ -1,3 +1,8 @@
+---
+name: observability
+description: Use when setting up Prometheus and Grafana for Mini Forge, checking /metrics and deployment counters, or troubleshooting missing or incorrect dashboard data.
+---
+
 # Observability skill — Mini Forge
 
 ## When to use

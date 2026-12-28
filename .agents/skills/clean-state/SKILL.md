@@ -1,3 +1,8 @@
+---
+name: clean-state
+description: Use when resetting Mini Forge deployment data, running smoke tests after changes, or troubleshooting stale state with reset.sh and verify.sh.
+---
+
 # Clean state skill — Mini Forge
 
 ## When to use
