@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -847,6 +848,67 @@ func TestDeploymentsHandlerList(t *testing.T) {
 					t.Fatalf("len(deps) = %d, want %d", len(deps), tc.wantCount)
 				}
 			}
+		})
+	}
+}
+
+type blockingDeployer struct {
+	release chan struct{}
+	started []string
+}
+
+func (d *blockingDeployer) Deploy(_ context.Context, _, _, version string) error {
+	d.started = append(d.started, version)
+	if version == "v1.0.0" {
+		<-d.release
+		return errors.New("first rollout failed")
+	}
+	return nil
+}
+
+func TestDeploymentScheduling(t *testing.T) {
+	for _, tc := range []struct {
+		name, second string
+		code         int
+		wantStarted  int
+	}{
+		{"same service waits for failed rollout", "checkout", http.StatusAccepted, 1},
+		{"different service can finish independently", "payments", http.StatusCreated, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st := newMockStore()
+				st.byName["checkout"] = store.Service{ID: 1, Name: "checkout"}
+				st.byName["payments"] = store.Service{ID: 2, Name: "payments"}
+				d := &blockingDeployer{release: make(chan struct{})}
+				h := &DeploymentsHandler{Store: st, Cache: newMockCache(), Deployer: d}
+				send := func(name, version string, code int) {
+					req := httptest.NewRequest("POST", "/", strings.NewReader(`{"version":"`+version+`","deployed_by":"bob"}`))
+					req.SetPathValue("name", name)
+					w := httptest.NewRecorder()
+					h.Create(w, req)
+					if w.Code != code {
+						t.Errorf("response %d, want %d: %s", w.Code, code, w.Body.String())
+					}
+					// A queued worker waits on a mutex, which synctest cannot detect.
+					if code != http.StatusAccepted {
+						synctest.Wait()
+					}
+				}
+				send("checkout", "v1.0.0", 201)
+				send(tc.second, "v1.0.1", tc.code)
+				if len(d.started) != tc.wantStarted {
+					t.Errorf("started before release: %v", d.started)
+				}
+				if tc.code == 202 && st.statusUpdates[2] != "queued" {
+					t.Errorf("second status: %s", st.statusUpdates[2])
+				}
+				close(d.release)
+				synctest.Wait()
+				if strings.Join(d.started, ",") != "v1.0.0,v1.0.1" || st.statusUpdates[1] != "failed" || st.statusUpdates[2] != "healthy" || len(h.inFlight) != 0 {
+					t.Errorf("started %v, states %v, in flight %v", d.started, st.statusUpdates, h.inFlight)
+				}
+			})
 		})
 	}
 }

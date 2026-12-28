@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestNormalizeTeam(t *testing.T) {
@@ -231,6 +233,102 @@ func TestDeploy(t *testing.T) {
 
 			if !reflect.DeepEqual(gotCmds, tc.wantCmds) {
 				t.Fatalf("commands = %+v, want %+v", gotCmds, tc.wantCmds)
+			}
+		})
+	}
+}
+
+func TestBreakerRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		probeErr error
+	}{{"successful probe", nil}, {"failed probe", errors.New("probe failed")}} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := NewCircuitBreaker(2, time.Minute)
+				failure := errors.New("unavailable")
+				call := func(result, want error) {
+					t.Helper()
+					called := false
+					got := b.Call(func() error { called = true; return result })
+					if got != want || called != (want != ErrCircuitOpen) {
+						t.Fatalf("Call returned %v, called=%v, expected %v", got, called, want)
+					}
+				}
+				call(failure, failure)
+				call(nil, nil) // reset consecutive failures
+				call(failure, failure)
+				call(failure, failure)
+				time.Sleep(time.Minute - time.Nanosecond)
+				call(nil, ErrCircuitOpen)
+				time.Sleep(time.Nanosecond)
+				call(tc.probeErr, tc.probeErr)
+				call(failure, failure)
+				if tc.probeErr != nil {
+					call(nil, ErrCircuitOpen)
+				} else {
+					call(nil, nil)
+				}
+			})
+		})
+	}
+}
+
+func TestRolloutFailures(t *testing.T) {
+	failure := errors.New("command failed")
+	for _, tc := range []struct {
+		name, failAt string
+		want         error
+		wantSteps    string
+	}{
+		{"push fails", "push", failure, "build push"},
+		{"open circuit", "", ErrCircuitOpen, "build push checkout-canary uninstall"},
+		{"cancel during gate", "deployment/checkout-canary", context.Canceled, "build push checkout-canary deployment/checkout-canary uninstall"},
+		{"stable timeout", "deployment/checkout", context.DeadlineExceeded, "build push checkout-canary deployment/checkout-canary checkout deployment/checkout uninstall"},
+		{"cleanup fails after promotion", "uninstall", nil, "build push checkout-canary deployment/checkout-canary checkout deployment/checkout uninstall"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d := Deployer{Breaker: NewCircuitBreaker(1, time.Minute)}
+			if tc.want == ErrCircuitOpen {
+				d.Breaker.Call(func() error { return failure })
+			}
+			var steps []string
+			d.execFn = func(cmdCtx context.Context, name string, args ...string) (string, error) {
+				step := args[0]
+				switch step {
+				case "upgrade", "rollout":
+					step = args[2]
+				case "uninstall":
+					if name != "helm" || args[1] != "checkout-canary" || cmdCtx.Err() != nil {
+						t.Fatalf("invalid cleanup: %s %v (%v)", name, args, cmdCtx.Err())
+					}
+					if _, ok := cmdCtx.Deadline(); !ok {
+						t.Error("cleanup has no deadline")
+					}
+				}
+				steps = append(steps, step)
+				if step == tc.failAt {
+					if tc.want == context.Canceled {
+						cancel()
+						return "", cmdCtx.Err()
+					}
+					if tc.want != nil {
+						return "", tc.want
+					}
+				}
+				if step == "uninstall" {
+					return "", failure
+				} // cleanup must preserve the original outcome
+				return "", nil
+			}
+			err := d.Deploy(ctx, "Platform", "checkout", "v1.0.0")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			if got := strings.Join(steps, " "); got != tc.wantSteps {
+				t.Fatalf("steps %q, want %q", got, tc.wantSteps)
 			}
 		})
 	}

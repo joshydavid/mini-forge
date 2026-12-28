@@ -189,3 +189,36 @@ func TestDeployCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceCommand(t *testing.T) {
+	for _, tc := range []struct{ name, body, want string }{
+		{"healthy", `{"name":"checkout","latest_status":"healthy"}`, "✓ healthy"},
+		{"failed", `{"name":"checkout","latest_status":"failed"}`, "failed"},
+		{"bad response", "{", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || r.URL.Path != "/api/v1/services/checkout" || r.Header.Get("X-Team") != "platform" {
+					t.Error("incorrect service request")
+				}
+				w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+			old := baseURL
+			defer func() { baseURL = old; serviceCmd.SetOut(nil) }()
+			baseURL = server.URL
+			var out bytes.Buffer
+			serviceCmd.SetOut(&out)
+			err := serviceCmd.RunE(serviceCmd, []string{"checkout"})
+			if tc.want == "" {
+				if err == nil {
+					t.Error("expected decode error")
+				}
+				return
+			}
+			if err != nil || !strings.Contains(out.String(), "checkout") || !strings.Contains(out.String(), tc.want) {
+				t.Errorf("output %q, error %v", out.String(), err)
+			}
+		})
+	}
+}

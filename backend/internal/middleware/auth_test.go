@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -77,6 +79,36 @@ func TestRequireTeam(t *testing.T) {
 				if got[k] != wantV {
 					t.Fatalf("body[%q] = %q, want %q", k, got[k], wantV)
 				}
+			}
+		})
+	}
+}
+
+func TestLogging(t *testing.T) {
+	for _, status := range []int{200, 201, 500} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			var buf bytes.Buffer
+			old := slog.Default()
+			defer slog.SetDefault(old)
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+			handler := Logging(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if status != 200 {
+					w.WriteHeader(status)
+				}
+				w.Write([]byte("response"))
+			}))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest("POST", "/services?detail=true", nil))
+			if rec.Code != status || rec.Body.String() != "response" {
+				t.Fatalf("unexpected response: %v", rec)
+			}
+			var entry map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+				t.Fatal(err)
+			}
+			duration, ok := entry["duration_ms"].(float64)
+			if !ok || duration < 0 || entry["method"] != "POST" || entry["path"] != "/services" || entry["status"] != float64(status) {
+				t.Errorf("unexpected log: %v", entry)
 			}
 		})
 	}
