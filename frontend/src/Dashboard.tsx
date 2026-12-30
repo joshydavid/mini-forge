@@ -92,6 +92,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     let ignore = false;
+    const started = performance.now();
+    let spinnerTimer: number | undefined;
     listServices()
       .then((data) => {
         if (ignore) return;
@@ -104,12 +106,20 @@ export default function Dashboard() {
         if (!ignore) setError(e instanceof Error ? e.message : "Failed to load services");
       })
       .finally(() => {
-        if (!ignore) {
-          setLoading(false);
+        if (ignore) return;
+        setLoading(false);
+        // Show a full rotation even when Redis answers within a single frame.
+        const remaining = 500 - (performance.now() - started);
+        if (refresh > 0 && remaining > 0) {
+          spinnerTimer = window.setTimeout(() => setIsRefreshing(false), remaining);
+        } else {
           setIsRefreshing(false);
         }
       });
-    return () => { ignore = true; };
+    return () => {
+      ignore = true;
+      window.clearTimeout(spinnerTimer);
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -243,6 +253,7 @@ export default function Dashboard() {
           <button
             onClick={loadServices}
             disabled={isRefreshing}
+            aria-busy={isRefreshing}
             aria-label="Refresh"
             title="Refresh"
             className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
@@ -257,7 +268,7 @@ export default function Dashboard() {
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={isRefreshing ? "animate-spin" : ""}
+              className={isRefreshing ? "motion-safe:animate-[spin_500ms_linear_infinite]" : ""}
             >
               <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
               <path d="M21 3v5h-5" />
