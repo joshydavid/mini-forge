@@ -1,4 +1,4 @@
-export type DeploymentStatus = "healthy" | "deploying" | "queued" | "failed";
+export type DeploymentStatus = "healthy" | "deploying" | "queued" | "failed" | "rolled_back" | "rollback_failed";
 
 export interface Service {
   id: number;

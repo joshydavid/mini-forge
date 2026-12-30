@@ -18,11 +18,11 @@ type Deployment struct {
 	DeployedAt time.Time `json:"deployed_at"`
 }
 
-// CreateDeployment inserts a deployment for a service, starting as deploying.
+// CreateDeployment returns the deployment and whether this call inserted it.
 // If idempotencyKey was already used, it returns the original deployment
 // instead of creating a duplicate. An empty key means no dedup: every call
 // creates a new row.
-func (s *Store) CreateDeployment(ctx context.Context, serviceID int, version, deployedBy, idempotencyKey string) (Deployment, error) {
+func (s *Store) CreateDeployment(ctx context.Context, serviceID int, version, deployedBy, idempotencyKey, initialStatus string) (Deployment, bool, error) {
 	var key any = idempotencyKey
 	if idempotencyKey == "" {
 		key = nil
@@ -30,19 +30,20 @@ func (s *Store) CreateDeployment(ctx context.Context, serviceID int, version, de
 	var d Deployment
 	err := s.pool.QueryRow(ctx,
 		`INSERT INTO deployments (service_id, version, status, deployed_by, idempotency_key)
-		 VALUES ($1, $2, 'deploying', $3, $4)
+		 VALUES ($1, $2, $5, $3, $4)
 		 ON CONFLICT (idempotency_key) DO NOTHING
 		 RETURNING id, service_id, version, status, deployed_by, deployed_at`,
-		serviceID, version, deployedBy, key,
+		serviceID, version, deployedBy, key, initialStatus,
 	).Scan(&d.ID, &d.ServiceID, &d.Version, &d.Status, &d.DeployedBy, &d.DeployedAt)
 	if err == nil {
-		return d, nil
+		return d, true, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return d, err
+		return d, false, err
 	}
 	// The key already exists: return the original deployment.
-	return s.GetDeploymentByKey(ctx, idempotencyKey)
+	d, err = s.GetDeploymentByKey(ctx, idempotencyKey)
+	return d, false, err
 }
 
 // GetDeploymentByKey returns the deployment recorded under an idempotency key.

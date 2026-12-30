@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/joshydavid/mini-forge/backend/internal/deployer"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
 // DeploymentStore defines the store operations used by DeploymentsHandler.
 type DeploymentStore interface {
 	GetByName(ctx context.Context, name string) (store.Service, error)
-	CreateDeployment(ctx context.Context, serviceID int, version, deployedBy, idempotencyKey string) (store.Deployment, error)
+	CreateDeployment(ctx context.Context, serviceID int, version, deployedBy, idempotencyKey, initialStatus string) (store.Deployment, bool, error)
 	ListDeployments(ctx context.Context, serviceID int) ([]store.Deployment, error)
 	UpdateDeploymentStatus(ctx context.Context, id int, status string) error
 }
@@ -33,9 +34,14 @@ type DeploymentsHandler struct {
 	Cache    Cache
 	Deployer Deployer
 
-	mu       sync.Mutex
-	locks    map[string]*sync.Mutex
-	inFlight map[string]bool
+	queues sync.Map // service ID -> *deploymentQueue
+}
+
+// Each service has one FIFO and at most one worker. The first job stays in
+// the queue until it finishes, so concurrent submissions see it as active.
+type deploymentQueue struct {
+	mu   sync.Mutex
+	jobs []store.Deployment
 }
 
 type createDeploymentRequest struct {
@@ -49,7 +55,7 @@ func validVersion(v string) bool {
 	return versionRe.MatchString(v)
 }
 
-// Create records a deployment for a service, starting as deploying.
+// Create records a deployment as deploying or queued for a busy service.
 // Send Idempotency-Key header to make retries safe: the same key returns
 // the original deployment instead of creating a duplicate.
 func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -77,49 +83,22 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.mu.Lock()
-	if h.inFlight == nil {
-		h.inFlight = make(map[string]bool)
-	}
-	queued := h.inFlight[svc.Name]
-	if !queued {
-		h.inFlight[svc.Name] = true
-	}
-	h.mu.Unlock()
-
-	dep, err := h.Store.CreateDeployment(r.Context(), svc.ID, req.Version, req.DeployedBy, r.Header.Get("Idempotency-Key"))
+	dep, created, err := h.enqueue(r.Context(), svc, req, r.Header.Get("Idempotency-Key"))
 	if err != nil {
-		h.mu.Lock()
-		delete(h.inFlight, svc.Name)
-		h.mu.Unlock()
 		http.Error(w, `{"error": "could not create deployment"}`, http.StatusInternalServerError)
 		return
 	}
-
-	// Show "queued" in the list, not just in the response.
-	if queued {
-		_ = h.Store.UpdateDeploymentStatus(r.Context(), dep.ID, "queued")
-		dep.Status = "queued"
-	}
-
-	// A new deployment changes the folded list, so drop the cached copy.
-	_ = h.Cache.Del(r.Context(), servicesListKey)
-
-	// Fire the real rollout in the background: the HTTP request
-	// returns 201 immediately, the worker flips the row later.
-	// Only for a fresh deploying row — a retry returning an
-	// already-healthy deployment must not re-deploy.
-	if dep.Status == "deploying" || dep.Status == "queued" {
-		go h.runDeploy(svc.OwnerTeam, svc.Name, req.Version, dep.ID)
+	if created {
+		_ = h.Cache.Del(r.Context(), servicesListKey)
 	} else {
-		// Idempotent retry: no worker will run, so clear inFlight.
-		h.mu.Lock()
-		delete(h.inFlight, svc.Name)
-		h.mu.Unlock()
+		if dep.ServiceID != svc.ID || dep.Version != req.Version || dep.DeployedBy != req.DeployedBy {
+			http.Error(w, `{"error": "idempotency key already used for a different deployment"}`, http.StatusConflict)
+			return
+		}
+		w.Header().Set("Idempotency-Replayed", "true")
 	}
-
 	w.Header().Set("Content-Type", "application/json")
-	if queued {
+	if dep.Status == "queued" {
 		w.WriteHeader(http.StatusAccepted) // 202
 	} else {
 		w.WriteHeader(http.StatusCreated) // 201
@@ -147,42 +126,71 @@ func (h *DeploymentsHandler) List(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(deps)
 }
 
-func (h *DeploymentsHandler) runDeploy(team, serviceName, version string, deploymentID int) {
-	lock := h.lockFor(serviceName)
-	lock.Lock()
-	defer lock.Unlock()
-
-	defer func() {
-		h.mu.Lock()
-		delete(h.inFlight, serviceName)
-		h.mu.Unlock()
-	}()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	_ = h.Store.UpdateDeploymentStatus(ctx, deploymentID, "deploying")
-
-	status := "healthy"
-	if err := h.Deployer.Deploy(ctx, team, serviceName, version); err != nil {
-		log.Printf("deploy %s %s failed: %v", serviceName, version, err)
-		status = "failed"
+func (h *DeploymentsHandler) enqueue(ctx context.Context, svc store.Service, req createDeploymentRequest, key string) (store.Deployment, bool, error) {
+	value, _ := h.queues.LoadOrStore(svc.ID, &deploymentQueue{})
+	q := value.(*deploymentQueue)
+	// Serialize the insert and enqueue for this service only. The insert
+	// result, not the status of an existing row, decides who starts work.
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	initialStatus := "deploying"
+	if len(q.jobs) > 0 {
+		initialStatus = "queued"
 	}
-	if err := h.Store.UpdateDeploymentStatus(ctx, deploymentID, status); err != nil {
-		log.Printf("update deployment %d status: %v", deploymentID, err)
-		return
+	dep, created, err := h.Store.CreateDeployment(ctx, svc.ID, req.Version, req.DeployedBy, key, initialStatus)
+	if err != nil || !created {
+		return dep, created, err
 	}
-	_ = h.Cache.Del(ctx, servicesListKey)
+	q.jobs = append(q.jobs, dep)
+	if len(q.jobs) == 1 {
+		go h.processQueue(svc, q, dep)
+	}
+	return dep, true, nil
 }
 
-func (h *DeploymentsHandler) lockFor(service string) *sync.Mutex {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.locks == nil {
-		h.locks = make(map[string]*sync.Mutex)
+func (h *DeploymentsHandler) processQueue(svc store.Service, q *deploymentQueue, dep store.Deployment) {
+	for {
+		h.runDeploy(svc, dep)
+		q.mu.Lock()
+		q.jobs = q.jobs[1:]
+		if len(q.jobs) == 0 {
+			q.jobs = nil
+			q.mu.Unlock()
+			return
+		}
+		dep = q.jobs[0]
+		q.mu.Unlock()
 	}
-	if _, ok := h.locks[service]; !ok {
-		h.locks[service] = &sync.Mutex{}
+}
+
+func (h *DeploymentsHandler) runDeploy(svc store.Service, dep store.Deployment) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	if dep.Status == "queued" {
+		if err := h.Store.UpdateDeploymentStatus(ctx, dep.ID, "deploying"); err != nil {
+			log.Printf("mark deployment %d deploying: %v", dep.ID, err)
+		}
+		_ = h.Cache.Del(ctx, servicesListKey)
 	}
-	return h.locks[service]
+	status := "healthy"
+	if err := h.Deployer.Deploy(ctx, svc.OwnerTeam, svc.Name, dep.Version); err != nil {
+		log.Printf("deploy %s %s failed: %v", svc.Name, dep.Version, err)
+		switch {
+		case errors.Is(err, deployer.ErrRollbackFailed):
+			status = "rollback_failed"
+		case errors.Is(err, deployer.ErrRolledBack):
+			status = "rolled_back"
+		default:
+			status = "failed"
+		}
+	}
+	// A rollout timeout must not prevent recording its outcome.
+	finishCtx, finishCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer finishCancel()
+	if err := h.Store.UpdateDeploymentStatus(finishCtx, dep.ID, status); err != nil {
+		log.Printf("update deployment %d status: %v", dep.ID, err)
+		return
+	}
+	_ = h.Cache.Del(finishCtx, servicesListKey)
 }

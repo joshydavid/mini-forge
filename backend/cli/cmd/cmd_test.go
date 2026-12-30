@@ -105,6 +105,8 @@ func TestDeployCommand(t *testing.T) {
 		wantRunErr   bool
 		wantPath     string
 		wantIdempKey string
+		customKey    string
+		replay       bool
 		wantVersion  string
 		wantOutSub   string
 	}{
@@ -112,6 +114,13 @@ func TestDeployCommand(t *testing.T) {
 			name:        "too few arguments rejected by ExactArgs(2)",
 			args:        []string{"checkout"},
 			wantArgsErr: true,
+		},
+		{
+			name:        "explicit key replays without claiming a new rollout",
+			args:        []string{"checkout", "v1.3.0"},
+			wantPath:    "/api/v1/services/checkout/deployments",
+			wantVersion: "v1.3.0", customKey: "attempt-42", wantIdempKey: "attempt-42", replay: true,
+			wantOutSub: "No new rollout started",
 		},
 		{
 			name:         "posts deployment with idempotency key and platform header",
@@ -141,6 +150,12 @@ func TestDeployCommand(t *testing.T) {
 			origURL := baseURL
 			t.Cleanup(func() { baseURL = origURL })
 
+			if tc.customKey != "" {
+				if err := deployCmd.Flags().Set("idempotency-key", tc.customKey); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { deployCmd.Flags().Set("idempotency-key", "") })
+			}
 			var gotPath, gotTeam, gotKey, gotCT string
 			var gotBody map[string]string
 			if tc.badURL != "" {
@@ -152,6 +167,9 @@ func TestDeployCommand(t *testing.T) {
 					gotKey = r.Header.Get("Idempotency-Key")
 					gotCT = r.Header.Get("Content-Type")
 					_ = json.NewDecoder(r.Body).Decode(&gotBody)
+					if tc.replay {
+						w.Header().Set("Idempotency-Replayed", "true")
+					}
 					w.WriteHeader(http.StatusCreated)
 					_, _ = w.Write([]byte(`{"id":1,"status":"deploying"}`))
 				}))

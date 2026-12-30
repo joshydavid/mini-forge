@@ -45,6 +45,12 @@ def deploy_service(name: str, version: str) -> str:
         timeout=10,
     )
 
+    if r.headers.get("Idempotency-Replayed") == "true":
+        return (
+            f"status={r.json()['status']}: existing deployment of {name} {version}. "
+            f"No new rollout started. API response: {r.text}"
+        )
+
     if r.status_code == 202:
         return (
             f"status=queued: deploy of {name} {version} is queued, "

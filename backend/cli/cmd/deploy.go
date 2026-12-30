@@ -42,7 +42,14 @@ var deployCmd = &cobra.Command{
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Team", "platform")
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("forge-cli-%s-%s", name, version))
+		key, err := cmd.Flags().GetString("idempotency-key")
+		if err != nil {
+			return err
+		}
+		if key == "" {
+			key = fmt.Sprintf("forge-cli-%s-%s", name, version)
+		}
+		req.Header.Set("Idempotency-Key", key)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -80,10 +87,12 @@ var deployCmd = &cobra.Command{
 
 		out := cmd.OutOrStdout()
 
-		if resp.StatusCode == http.StatusAccepted {
-			fmt.Println("⏳ Deploy queued — another deploy is running, yours will run next")
+		if resp.Header.Get("Idempotency-Replayed") == "true" {
+			fmt.Fprintln(out, "Existing deployment returned. No new rollout started.")
+		} else if resp.StatusCode == http.StatusAccepted {
+			fmt.Fprintln(out, "Deploy queued behind earlier requests for this service")
 		} else {
-			fmt.Println("✓ Deploy started")
+			fmt.Fprintln(out, "✓ Deploy started")
 		}
 		fmt.Fprintln(out, "────────────────────")
 		fmt.Fprintf(out, "  Service:   %s\n", name)
@@ -98,6 +107,7 @@ var deployCmd = &cobra.Command{
 }
 
 func init() {
+	deployCmd.Flags().String("idempotency-key", "", "Unique attempt key, defaults to forge-cli-<service>-<version>. Reuse for retries.")
 	deployCmd.Flags().StringVarP(&outputFormat, "output", "o", "", "Output format: json for raw API response")
 	rootCmd.AddCommand(deployCmd)
 }

@@ -8,6 +8,7 @@ import {
   useLocalRuntime,
   WebSpeechDictationAdapter,
   type ChatModelAdapter,
+  type ToolCallMessagePart,
 } from "@assistant-ui/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
@@ -52,7 +53,7 @@ type ChatResponse = {
   tool_calls?: {
     id: string;
     name: string;
-    args: Record<string, unknown>;
+    args: ToolCallMessagePart["args"];
     result?: unknown;
   }[];
   status: "completed" | "awaiting_confirmation";
@@ -113,29 +114,7 @@ const adapter: ChatModelAdapter = {
 };
 
 
-type Service = { name: string; team?: string; latest_version?: string; latest_status?: string; version?: string; status?: string };
-
-function StatusCard({ service }: { service: Service }) {
-  const status = service.latest_status ?? service.status ?? "never deployed";
-  const version = service.latest_version ?? service.version;
-  const ok = status === "healthy";
-  return (
-    <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-2">
-      <div className="flex items-center gap-2.5">
-        <span className={`h-2 w-2 rounded-full ${ok ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`} />
-        <div>
-          <p className="text-[13px] font-medium leading-tight text-zinc-100">{service.name}</p>
-          <p className="text-[11px] leading-tight text-zinc-500">{version ?? "no version yet"}</p>
-        </div>
-      </div>
-      <span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${ok ? "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20" : "bg-amber-500/10 text-amber-400 ring-amber-500/20"}`}>
-        {status}
-      </span>
-    </div>
-  );
-}
-
-function ToolCallView({ part }: { part: any }) {
+function ToolCallView({ part }: { part: ToolCallMessagePart }) {
   const displayArgs =
     part.toolName === "get_services" && !part.args?.team
       ? { team: "platform", ...(part.args ?? {}) }
@@ -144,11 +123,6 @@ function ToolCallView({ part }: { part: any }) {
     .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
     .join(", ");
   const result = part.result;
-  const services: Service[] = Array.isArray(result)
-    ? result
-    : result && typeof result === "object" && "name" in result
-      ? [result as Service]
-      : [];
   const isPendingDeploy =
     part.toolName === "deploy_service" && result === undefined;
   const deployKey = `${part.args?.name}:${part.args?.version}`;
@@ -336,7 +310,6 @@ export default function AskForge() {
     adapters: { dictation: new WebSpeechDictationAdapter() },
   });
   const [open, setOpen] = useState(false);
-  const [chatKey, setChatKey] = useState(0);
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
     return () => {
@@ -344,7 +317,7 @@ export default function AskForge() {
     };
   }, [open]);
   return (
-    <AssistantRuntimeProvider key={chatKey} runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime}>
       <style>{bgKeyframes}</style>
       <AssistantModalPrimitive.Root open={open} onOpenChange={setOpen}>
         {open && (

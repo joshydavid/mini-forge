@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/joshydavid/mini-forge/backend/internal/deployer"
 	"github.com/joshydavid/mini-forge/backend/internal/store"
 )
 
@@ -105,33 +106,34 @@ func (m *mockStore) GetByName(_ context.Context, name string) (store.Service, er
 	return svc, nil
 }
 
-func (m *mockStore) CreateDeployment(_ context.Context, serviceID int, version, deployedBy, idempotencyKey string) (store.Deployment, error) {
+func (m *mockStore) CreateDeployment(_ context.Context, serviceID int, version, deployedBy, idempotencyKey, initialStatus string) (store.Deployment, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.createDepKeys = append(m.createDepKeys, idempotencyKey)
 	if m.createDeploymentErr != nil {
-		return store.Deployment{}, m.createDeploymentErr
+		return store.Deployment{}, false, m.createDeploymentErr
 	}
 	if idempotencyKey != "" {
 		if existing, ok := m.byIdempKey[idempotencyKey]; ok {
-			return existing, nil
+			return existing, false, nil
 		}
 	}
 	dep := store.Deployment{
 		ID:         m.nextDepID,
 		ServiceID:  serviceID,
 		Version:    version,
-		Status:     "deploying",
+		Status:     initialStatus,
 		DeployedBy: deployedBy,
 		DeployedAt: time.Unix(2000, 0).UTC(),
 	}
+	m.statusUpdates[dep.ID] = initialStatus
 	m.nextDepID++
 	if idempotencyKey != "" {
 		m.byIdempKey[idempotencyKey] = dep
 	}
 	m.deployments[serviceID] = append([]store.Deployment{dep}, m.deployments[serviceID]...)
 	m.latestBySvcID[serviceID] = dep
-	return dep, nil
+	return dep, true, nil
 }
 
 func (m *mockStore) ListDeployments(_ context.Context, serviceID int) ([]store.Deployment, error) {
@@ -153,6 +155,12 @@ func (m *mockStore) UpdateDeploymentStatus(_ context.Context, id int, status str
 		return m.updateStatusErr
 	}
 	m.statusUpdates[id] = status
+	for key, d := range m.byIdempKey {
+		if d.ID == id {
+			d.Status = status
+			m.byIdempKey[key] = d
+		}
+	}
 	m.mu.Unlock()
 	select {
 	case m.statusUpdatedSignal <- struct{}{}:
@@ -495,6 +503,28 @@ func TestDeploymentsHandlerCreateAndIdempotency(t *testing.T) {
 			wantDelCountMin: 2,
 		},
 		{
+			name:            "stable failure with verified rollback",
+			serviceName:     "checkout",
+			body:            `{"version":"v1.2.1","deployed_by":"alice"}`,
+			deployErr:       errors.Join(errors.New("stable failed"), deployer.ErrRolledBack),
+			wantStatus:      http.StatusCreated,
+			wantDeployCalls: 1,
+			wantFinalStatus: "rolled_back",
+			wantDepID:       1,
+			wantDelCountMin: 2,
+		},
+		{
+			name:            "stable failure and unsuccessful rollback",
+			serviceName:     "checkout",
+			body:            `{"version":"v1.2.1","deployed_by":"alice"}`,
+			deployErr:       errors.Join(errors.New("stable failed"), deployer.ErrRollbackFailed),
+			wantStatus:      http.StatusCreated,
+			wantDeployCalls: 1,
+			wantFinalStatus: "rollback_failed",
+			wantDepID:       1,
+			wantDelCountMin: 2,
+		},
+		{
 			name:           "retry with idempotency key returns original healthy deployment without redeploy",
 			serviceName:    "checkout",
 			body:           `{"version":"v1.2.0","deployed_by":"alice"}`,
@@ -509,7 +539,7 @@ func TestDeploymentsHandlerCreateAndIdempotency(t *testing.T) {
 			wantStatus:      http.StatusCreated,
 			wantDeployCalls: 0,
 			wantDepID:       42,
-			wantDelCountMin: 1,
+			wantDelCountMin: 0,
 		},
 	}
 
@@ -613,34 +643,34 @@ func TestDeploymentsHandlerCreateAndIdempotency(t *testing.T) {
 
 func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 	tests := []struct {
-		name            string
-		key1            string
-		key2            string
-		firstFinalState string
+		name string
+		key1 string
+		key2 string
+
 		wantSameID      bool
 		wantDeployCalls int
 	}{
 		{
-			name:            "same idempotency key returns original deployment without redeploy",
-			key1:            "idem-1",
-			key2:            "idem-1",
-			firstFinalState: "healthy",
+			name: "same idempotency key returns original deployment without redeploy",
+			key1: "idem-1",
+			key2: "idem-1",
+
 			wantSameID:      true,
 			wantDeployCalls: 1,
 		},
 		{
-			name:            "different idempotency keys create separate deployments",
-			key1:            "idem-1",
-			key2:            "idem-2",
-			firstFinalState: "healthy",
+			name: "different idempotency keys create separate deployments",
+			key1: "idem-1",
+			key2: "idem-2",
+
 			wantSameID:      false,
 			wantDeployCalls: 2,
 		},
 		{
-			name:            "empty idempotency keys create separate deployments",
-			key1:            "",
-			key2:            "",
-			firstFinalState: "healthy",
+			name: "empty idempotency keys create separate deployments",
+			key1: "",
+			key2: "",
+
 			wantSameID:      false,
 			wantDeployCalls: 2,
 		},
@@ -712,14 +742,6 @@ func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 			d1 := send(tc.key1)
 			waitForDeployCalls(1)
 			waitForFinalStatus(d1.ID, "healthy")
-
-			if tc.key1 != "" {
-				st.mu.Lock()
-				orig := st.byIdempKey[tc.key1]
-				orig.Status = tc.firstFinalState
-				st.byIdempKey[tc.key1] = orig
-				st.mu.Unlock()
-			}
 
 			d2 := send(tc.key2)
 			if tc.wantDeployCalls == 2 {
@@ -890,10 +912,7 @@ func TestDeploymentScheduling(t *testing.T) {
 					if w.Code != code {
 						t.Errorf("response %d, want %d: %s", w.Code, code, w.Body.String())
 					}
-					// A queued worker waits on a mutex, which synctest cannot detect.
-					if code != http.StatusAccepted {
-						synctest.Wait()
-					}
+					synctest.Wait()
 				}
 				send("checkout", "v1.0.0", 201)
 				send(tc.second, "v1.0.1", tc.code)
@@ -905,10 +924,86 @@ func TestDeploymentScheduling(t *testing.T) {
 				}
 				close(d.release)
 				synctest.Wait()
-				if strings.Join(d.started, ",") != "v1.0.0,v1.0.1" || st.statusUpdates[1] != "failed" || st.statusUpdates[2] != "healthy" || len(h.inFlight) != 0 {
-					t.Errorf("started %v, states %v, in flight %v", d.started, st.statusUpdates, h.inFlight)
+				if strings.Join(d.started, ",") != "v1.0.0,v1.0.1" || st.statusUpdates[1] != "failed" || st.statusUpdates[2] != "healthy" {
+					t.Errorf("started %v, states %v", d.started, st.statusUpdates)
 				}
 			})
 		})
 	}
+}
+
+func TestDeploymentQueueRetries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := newMockStore()
+		st.byName["checkout"] = store.Service{ID: 1, Name: "checkout"}
+		st.byName["billing"] = store.Service{ID: 2, Name: "billing"}
+		d := &blockingDeployer{release: make(chan struct{})}
+		cache := newMockCache()
+		h := &DeploymentsHandler{Store: st, Cache: cache, Deployer: d}
+		send := func(service, key, version, actor string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest("POST", "/", strings.NewReader(`{"version":"`+version+`","deployed_by":"`+actor+`"}`))
+			req.SetPathValue("name", service)
+			req.Header.Set("Idempotency-Key", key)
+			w := httptest.NewRecorder()
+			h.Create(w, req)
+			return w
+		}
+		check := func(w *httptest.ResponseRecorder, code, id int, status, replayed string) {
+			t.Helper()
+			if w.Code != code || w.Header().Get("Idempotency-Replayed") != replayed {
+				t.Errorf("got %d headers=%v body=%s, want %d replayed=%q", w.Code, w.Header(), w.Body, code, replayed)
+			}
+			if id != 0 {
+				var dep store.Deployment
+				if err := json.Unmarshal(w.Body.Bytes(), &dep); err != nil || dep.ID != id || dep.Status != status {
+					t.Errorf("got %s, want id=%d status=%s", w.Body, id, status)
+				}
+			}
+		}
+		// Concurrent first requests must elect exactly one worker, even
+		// before the first rollout has had a chance to change the row.
+		replies := make(chan *httptest.ResponseRecorder, 8)
+		for range cap(replies) {
+			go func() { replies <- send("checkout", "a", "v1.0.0", "bob") }()
+		}
+		fresh := 0
+		for range cap(replies) {
+			w := <-replies
+			if w.Header().Get("Idempotency-Replayed") == "" {
+				fresh++
+				check(w, 201, 1, "deploying", "")
+			} else {
+				check(w, 201, 1, "deploying", "true")
+			}
+		}
+		if fresh != 1 {
+			t.Errorf("got %d fresh requests, want one", fresh)
+		}
+		synctest.Wait()
+		for _, tc := range []struct{ service, version, actor string }{
+			{"billing", "v1.0.0", "bob"}, {"checkout", "v2.0.0", "bob"}, {"checkout", "v1.0.0", "alice"},
+		} {
+			check(send(tc.service, "a", tc.version, tc.actor), 409, 0, "", "")
+		}
+		check(send("checkout", "a", "v1.0.0", "bob"), 201, 1, "deploying", "true")
+		st.createDeploymentErr = errors.New("write failed")
+		check(send("checkout", "b", "v1.0.1", "bob"), 500, 0, "", "")
+		st.createDeploymentErr = nil
+		check(send("checkout", "b", "v1.0.1", "bob"), 202, 2, "queued", "")
+		check(send("checkout", "b", "v1.0.1", "bob"), 202, 2, "queued", "true")
+		check(send("checkout", "c", "v1.0.2", "bob"), 202, 3, "queued", "")
+		synctest.Wait()
+		if len(d.started) != 1 || len(cache.delCalls) != 3 {
+			t.Errorf("unexpected work before release: started=%v invalidations=%v", d.started, cache.delCalls)
+		}
+		close(d.release)
+		synctest.Wait()
+		check(send("checkout", "a", "v1.0.0", "bob"), 201, 1, "failed", "true")
+		check(send("checkout", "b", "v1.0.1", "bob"), 201, 2, "healthy", "true")
+		check(send("checkout", "d", "v1.0.3", "bob"), 201, 4, "deploying", "")
+		synctest.Wait()
+		if got := strings.Join(d.started, ","); got != "v1.0.0,v1.0.1,v1.0.2,v1.0.3" {
+			t.Errorf("unexpected rollout order: %s", got)
+		}
+	})
 }

@@ -254,14 +254,14 @@ func TestStoreDeployments(t *testing.T) {
 				name:           "empty idempotency key passes nil and inserts new row",
 				idempKey:       "",
 				wantArgKey:     nil,
-				wantStatus:     "deploying",
+				wantStatus:     "queued",
 				wantQueryCount: 1,
 			},
 			{
 				name:           "non-empty idempotency key inserts new row",
 				idempKey:       "key-1",
 				wantArgKey:     "key-1",
-				wantStatus:     "deploying",
+				wantStatus:     "queued",
 				wantQueryCount: 1,
 			},
 			{
@@ -301,7 +301,7 @@ func TestStoreDeployments(t *testing.T) {
 							if tc.insertErr != nil {
 								return &fakeRow{err: tc.insertErr}
 							}
-							return &fakeRow{values: []any{11, 7, "v1.0.0", "deploying", "alice", now}}
+							return &fakeRow{values: []any{11, 7, "v1.0.0", args[4], "alice", now}}
 						}
 						if tc.fallbackErr != nil {
 							return &fakeRow{err: tc.fallbackErr}
@@ -311,7 +311,13 @@ func TestStoreDeployments(t *testing.T) {
 				}
 				st := &Store{pool: pool}
 
-				got, err := st.CreateDeployment(context.Background(), 7, "v1.0.0", "alice", tc.idempKey)
+				got, created, err := st.CreateDeployment(context.Background(), 7, "v1.0.0", "alice", tc.idempKey, "queued")
+				if created != (!tc.wantFallback && !tc.wantErr) {
+					t.Fatalf("unexpected created = %v", created)
+				}
+				if pool.calls[0].args[4] != "queued" {
+					t.Fatal("initial status not passed to insert")
+				}
 				if (err != nil) != tc.wantErr {
 					t.Fatalf("CreateDeployment() err = %v, wantErr %v", err, tc.wantErr)
 				}

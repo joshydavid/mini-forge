@@ -5,21 +5,22 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/joshydavid/mini-forge/backend/internal/metrics"
 )
 
-// Deployer builds the image, imports it into k3s, then rolls it out.
+// Deployer publishes or reuses a versioned image and promotes it through a canary.
 type Deployer struct {
-	ChartPath   string // e.g. "charts/service"
-	ServicesDir string // e.g. "services", relative to backend/
-	Registry    string // e.g. "localhost:5000"
-	Breaker     *CircuitBreaker
-	execFn      func(ctx context.Context, name string, args ...string) (string, error)
+	ChartPath         string // e.g. "charts/service"
+	ServicesDir       string // e.g. "services", relative to backend/
+	Registry          string // e.g. "localhost:5000"
+	Breaker           *CircuitBreaker
+	registryTransport http.RoundTripper
+	execFn            func(ctx context.Context, name string, args ...string) (string, error)
 }
 
 // NormalizeTeam converts a team name to lowercase with spaces replaced by dashes.
@@ -80,7 +81,7 @@ func (d *Deployer) runCmd(ctx context.Context, name string, args ...string) (str
 
 func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error {
 	start := time.Now()
-	image := d.ImageName(team, name, version)
+	image := d.ImageRepo(team, name)
 
 	finish := func(status, canaryResult string) {
 		metrics.DeployDuration.WithLabelValues(name).Observe(time.Since(start).Seconds())
@@ -96,21 +97,21 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 		)
 	}
 
-	// 1. Build the image from services/<name>/Dockerfile
-	if out, err := d.runCmd(ctx, "podman", "build",
-		"-t", image, filepath.Join(d.ServicesDir, name)); err != nil {
+	previous, err := d.stableRelease(ctx, name, image)
+	if err != nil {
 		finish("failed", "not_started")
-		return fmt.Errorf("podman build: %w: %s", err, out)
+		return err
+	}
+	if previous.Version > 0 && (previous.Info.Status != "deployed" || previous.Config.Tag == version) {
+		finish("failed", "not_started")
+		return fmt.Errorf("cannot promote %s over stable revision %d (%s, %s)", version, previous.Version, previous.Info.Status, previous.Config.Tag)
+	}
+	if err := d.prepareImage(ctx, team, name, version); err != nil {
+		finish("failed", "not_started")
+		return err
 	}
 
-	// 2. Push it to the local registry
-	if out, err := d.runCmd(ctx, "podman", "push",
-		"--tls-verify=false", image); err != nil {
-		finish("failed", "not_started")
-		return fmt.Errorf("podman push: %w: %s", err, out)
-	}
-
-	// 3. Canary: install <name>-canary, 1 replica, new tag
+	// Canary: install <name>-canary, 1 replica, new tag
 	canary := name + "-canary"
 	if err := d.deployCanary(ctx, team, name, canary, version); err != nil {
 		d.deleteCanary(ctx, canary) // clear any partial install
@@ -121,27 +122,17 @@ func (d *Deployer) Deploy(ctx context.Context, team, name, version string) error
 	// failed health gate, or failed promote.
 	defer d.deleteCanary(ctx, canary)
 
-	// 4. Health gate: wait for canary to be Ready
+	// Health gate: wait for canary to be Ready
 	if out, err := d.rolloutStatus(ctx, canary); err != nil {
 		finish("failed", "deleted")
 		return fmt.Errorf("canary rollout status: %w: %s", err, out)
 	}
 
-	// 5. Promote: helm upgrade stable to the new version
-	if out, err := d.runCmd(ctx, "helm", "upgrade", "--install", name, d.ChartPath,
-		"--set", "name="+name,
-		"--set", "image="+d.ImageRepo(team, name),
-		"--set", "tag="+version); err != nil {
+	if err := d.promote(ctx, name, image, version, previous); err != nil {
 		finish("failed", "deleted")
-		return fmt.Errorf("helm upgrade: %w: %s", err, out)
+		return err
 	}
 
-	if out, err := d.rolloutStatus(ctx, name); err != nil {
-		finish("failed", "deleted")
-		return fmt.Errorf("rollout status: %w: %s", err, out)
-	}
-
-	// 6. Cleanup happens in the deferred deleteCanary above.
 	finish("healthy", "promoted")
 	return nil
 }
@@ -176,11 +167,14 @@ func (d *Deployer) deleteCanary(ctx context.Context, canary string) {
 }
 
 func run(cmd *exec.Cmd) (string, error) {
-	var out bytes.Buffer
+	// Keep successful JSON output separate from Helm warnings on stderr.
+	var out, diagnostics bytes.Buffer
 	cmd.Stdout = &out
-	cmd.Stderr = &out
-	err := cmd.Run()
-	return out.String(), err
+	cmd.Stderr = &diagnostics
+	if err := cmd.Run(); err != nil {
+		return out.String() + diagnostics.String(), err
+	}
+	return out.String(), nil
 }
 
 func (d *Deployer) rolloutStatus(ctx context.Context, deployment string) (string, error) {

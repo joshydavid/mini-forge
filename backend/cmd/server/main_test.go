@@ -36,8 +36,8 @@ func (s *stubStore) GetByName(_ context.Context, name string) (store.Service, er
 	return store.Service{}, pgx.ErrNoRows
 }
 
-func (s *stubStore) CreateDeployment(_ context.Context, serviceID int, version, deployedBy, _ string) (store.Deployment, error) {
-	return store.Deployment{ID: 9, ServiceID: serviceID, Version: version, Status: "healthy", DeployedBy: deployedBy}, nil
+func (s *stubStore) CreateDeployment(_ context.Context, serviceID int, version, deployedBy, _, status string) (store.Deployment, bool, error) {
+	return store.Deployment{ID: 9, ServiceID: serviceID, Version: version, Status: status, DeployedBy: deployedBy}, true, nil
 }
 
 func (s *stubStore) ListDeployments(_ context.Context, _ int) ([]store.Deployment, error) {

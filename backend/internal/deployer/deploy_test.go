@@ -3,6 +3,7 @@ package deployer
 import (
 	"context"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -116,6 +117,15 @@ func TestImageName(t *testing.T) {
 	}
 }
 
+type registryStub func(*http.Request) (*http.Response, error)
+
+func (f registryStub) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func registryStatus(code int) registryStub {
+	return func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: code, Body: http.NoBody}, nil
+	}
+}
+
 func TestDeploy(t *testing.T) {
 	errBoom := errors.New("command failed")
 
@@ -210,10 +220,14 @@ func TestDeploy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotCmds []cmdCall
 			d := &Deployer{
-				ChartPath:   "charts/service",
-				ServicesDir: "services",
-				Registry:    "localhost:5000",
+				ChartPath:         "charts/service",
+				ServicesDir:       "services",
+				Registry:          "localhost:5000",
+				registryTransport: registryStatus(404),
 				execFn: func(_ context.Context, name string, args ...string) (string, error) {
+					if name == "helm" && args[0] == "list" {
+						return "", nil
+					}
 					gotCmds = append(gotCmds, cmdCall{name: name, args: args})
 					if tc.failAtCall > 0 && len(gotCmds) == tc.failAtCall {
 						return "simulated output", errBoom
@@ -290,12 +304,15 @@ func TestRolloutFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			d := Deployer{Breaker: NewCircuitBreaker(1, time.Minute)}
+			d := Deployer{Registry: "localhost:5000", registryTransport: registryStatus(404), Breaker: NewCircuitBreaker(1, time.Minute)}
 			if tc.want == ErrCircuitOpen {
 				d.Breaker.Call(func() error { return failure })
 			}
 			var steps []string
 			d.execFn = func(cmdCtx context.Context, name string, args ...string) (string, error) {
+				if name == "helm" && args[0] == "list" {
+					return "", nil
+				}
 				step := args[0]
 				switch step {
 				case "upgrade", "rollout":
@@ -329,6 +346,218 @@ func TestRolloutFailures(t *testing.T) {
 			}
 			if got := strings.Join(steps, " "); got != tc.wantSteps {
 				t.Fatalf("steps %q, want %q", got, tc.wantSteps)
+			}
+		})
+	}
+}
+
+func TestPrepareImage(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		code      int
+		wantBuild bool
+		wantErr   bool
+	}{
+		{"reuse immutable tag", 200, false, false},
+		{"new tag", 404, true, false},
+		{"registry refused", 403, false, true},
+		{"registry unavailable", 503, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var steps []string
+			d := Deployer{Registry: "registry:5000", registryTransport: registryStub(func(r *http.Request) (*http.Response, error) {
+				if r.Method != "HEAD" || r.URL.String() != "http://registry:5000/v2/apple-tv/checkout/manifests/v2.0.0" {
+					t.Errorf("lookup %s %s", r.Method, r.URL)
+				}
+				if _, ok := r.Context().Deadline(); !ok {
+					t.Error("missing lookup deadline")
+				}
+				return registryStatus(tc.code)(r)
+			}), execFn: func(ctx context.Context, name string, args ...string) (string, error) {
+				steps = append(steps, name+" "+args[0])
+				return "", nil
+			}}
+			err := d.prepareImage(t.Context(), "Apple TV", "checkout", "v2.0.0")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("prepare image: %v", err)
+			}
+			var want []string
+			if tc.wantBuild {
+				want = []string{"podman build", "podman push"}
+			}
+			if !reflect.DeepEqual(steps, want) {
+				t.Errorf("steps %v, want %v", steps, want)
+			}
+		})
+	}
+}
+
+func TestStableRecovery(t *testing.T) {
+	const (
+		old      = `{"name":"checkout","version":7,"info":{"status":"deployed"},"config":{"name":"checkout","image":"registry/team/checkout","tag":"v1.0.0"}}`
+		promoted = `{"name":"checkout","version":8,"info":{"status":"deployed"},"config":{"name":"checkout","image":"registry/team/checkout","tag":"v2.0.0"}}`
+		restored = `{"name":"checkout","version":9,"info":{"status":"deployed"},"config":{"name":"checkout","image":"registry/team/checkout","tag":"v1.0.0"}}`
+	)
+	failure := errors.New("promotion failed")
+	for _, tc := range []struct {
+		name                   string
+		failUpgrade            bool
+		current                string
+		rollbackErr, verifyErr error
+		final                  string
+		want                   error
+	}{
+		{"rollout failure", false, promoted, nil, nil, restored, ErrRolledBack},
+		{"partial upgrade", true, strings.Replace(promoted, "deployed", "failed", 1), nil, nil, restored, ErrRolledBack},
+		{"no revision created", true, old, nil, nil, "", failure},
+		{"intervening release", false, restored, nil, nil, "", ErrRollbackFailed},
+		{"unexpected tag", false, strings.Replace(promoted, "v2.0.0", "v3.0.0", 1), nil, nil, "", ErrRollbackFailed},
+		{"invalid status response", false, "{", nil, nil, "", ErrRollbackFailed},
+		{"rollback error", false, promoted, errors.New("helm failed"), nil, "", ErrRollbackFailed},
+		{"restored deployment unhealthy", false, promoted, nil, errors.New("unready"), "", ErrRollbackFailed},
+		{"wrong release after rollback", false, promoted, nil, nil, promoted, ErrRollbackFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var acted, rolled, cleaned, checked bool
+			d := Deployer{Registry: "registry", registryTransport: registryStatus(200), Breaker: NewCircuitBreaker(1, time.Minute)}
+			d.execFn = func(callCtx context.Context, name string, args ...string) (string, error) {
+				if acted {
+					if _, ok := callCtx.Deadline(); !ok || callCtx.Err() != nil {
+						t.Fatalf("expected fresh bounded context for %s %v", name, args)
+					}
+				}
+				switch name + " " + args[0] {
+				case "helm list":
+					return "checkout\n", nil
+				case "helm status":
+					if rolled {
+						return tc.final, nil
+					}
+					if acted {
+						return tc.current, nil
+					}
+					return old, nil
+				case "helm upgrade":
+					if args[2] == "checkout" && tc.failUpgrade {
+						acted = true
+						cancel()
+						return "", failure
+					}
+				case "kubectl rollout":
+					if args[2] == "deployment/checkout" {
+						if rolled {
+							return "", tc.verifyErr
+						}
+						if !checked {
+							checked = true
+							return "", nil
+						}
+						acted = true
+						cancel()
+						return "", failure
+					}
+				case "helm rollback":
+					if strings.Join(args, " ") != "rollback checkout 7 --timeout=120s" || rolled {
+						t.Fatalf("invalid rollback %v", args)
+					}
+					rolled = true
+					return "", tc.rollbackErr
+				case "helm uninstall":
+					cleaned = true
+				default:
+					t.Fatalf("unexpected command %s %v", name, args)
+				}
+				return "", nil
+			}
+			err := d.Deploy(ctx, "team", "checkout", "v2.0.0")
+			if !errors.Is(err, failure) || !errors.Is(err, tc.want) || !cleaned {
+				t.Fatalf("status %v, want %v, cleaned %v", err, tc.want, cleaned)
+			}
+			if rolled != (tc.final != "" || tc.rollbackErr != nil || tc.verifyErr != nil) {
+				t.Fatalf("rollback attempted=%v", rolled)
+			}
+		})
+	}
+}
+
+func TestStablePreflight(t *testing.T) {
+	const old = `{"name":"checkout","version":7,"info":{"status":"deployed"},"config":{"name":"checkout","image":"registry/team/checkout","tag":"v1.0.0"}}`
+	for _, tc := range []struct {
+		name, status string
+		listErr      error
+	}{
+		{"list failed", "", errors.New("forbidden")},
+		{"bad status", "{}", nil},
+		{"same tag", old, nil},
+		{"pending release", strings.Replace(old, "deployed", "pending-upgrade", 1), nil},
+		{"unexpected repo", strings.Replace(old, "registry/team", "registry/other", 1), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := Deployer{Registry: "registry", registryTransport: registryStatus(404)}
+			d.execFn = func(_ context.Context, name string, args ...string) (string, error) {
+				switch name + " " + strings.Join(args, " ") {
+				case "helm list --all --short --filter ^checkout$":
+					return "checkout", tc.listErr
+				case "helm status checkout --output json":
+					return tc.status, nil
+				default:
+					t.Fatalf("unexpected write %s %v", name, args)
+					return "", nil
+				}
+			}
+			if err := d.Deploy(t.Context(), "team", "checkout", "v1.0.0"); err == nil {
+				t.Fatal("expected preflight error")
+			}
+		})
+	}
+}
+
+func TestPromotionPreconditions(t *testing.T) {
+	const status = `{"name":"checkout","version":7,"info":{"status":"deployed"},"config":{"name":"checkout","image":"registry/team/checkout","tag":"v1.0.0"}}`
+	previous := release{Name: "checkout", Version: 7}
+	previous.Info.Status = "deployed"
+	previous.Config.Name = "checkout"
+	previous.Config.Image = "registry/team/checkout"
+	previous.Config.Tag = "v1.0.0"
+	for _, tc := range []struct {
+		name      string
+		readiness error
+		snapshot  string
+		wantError string
+	}{
+		{"existing release is healthy", nil, status, ""},
+		{"stable unhealthy", errors.New("pods unready"), status, "previous stable rollout status"},
+		{"stable changed during canary", nil, strings.Replace(status, "7", "8", 1), "changed before promotion"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var steps []string
+			d := Deployer{execFn: func(ctx context.Context, name string, args ...string) (string, error) {
+				steps = append(steps, args[0])
+				switch args[0] {
+				case "rollout":
+					return "", tc.readiness
+				case "list":
+					return "checkout", nil
+				case "status":
+					return tc.snapshot, nil
+				case "upgrade":
+					if tc.wantError != "" {
+						t.Fatal("unexpected promotion")
+					}
+				default:
+					t.Fatalf("unexpected command %s %v", name, args)
+				}
+				return "", nil
+			}}
+			err := d.promote(t.Context(), "checkout", previous.Config.Image, "v2.0.0", previous)
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+					t.Fatalf("promotion error %v, want %s", err, tc.wantError)
+				}
+			} else if err != nil || strings.Join(steps, " ") != "rollout list status upgrade rollout" {
+				t.Fatalf("steps %v, err %v", steps, err)
 			}
 		})
 	}

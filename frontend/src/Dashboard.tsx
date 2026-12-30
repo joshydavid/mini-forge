@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SubmitEvent } from "react";
+import type { SubmitEvent, SyntheticEvent } from "react";
 import {
   createDeployment,
   createService,
@@ -19,7 +19,8 @@ function statusPill(status: DeploymentStatus | undefined): string {
     return "bg-amber-500/10 text-amber-400 ring-amber-500/20";
   if (status === "queued")
     return "bg-sky-500/10 text-sky-400 ring-sky-500/20";
-  if (status === "failed") return "bg-red-500/10 text-red-400 ring-red-500/20";
+  if (status === "rolled_back") return "bg-amber-500/10 text-amber-400 ring-amber-500/20";
+  if (status === "failed" || status === "rollback_failed") return "bg-red-500/10 text-red-400 ring-red-500/20";
   return "bg-zinc-500/10 text-zinc-400 ring-zinc-500/20";
 }
 
@@ -27,7 +28,8 @@ function statusDot(status: DeploymentStatus | undefined): string {
   if (status === "healthy") return "bg-emerald-400";
   if (status === "deploying") return "bg-amber-400 animate-pulse";
   if (status === "queued") return "bg-sky-400 animate-pulse";
-  if (status === "failed") return "bg-red-400";
+  if (status === "rolled_back") return "bg-amber-400";
+  if (status === "failed" || status === "rollback_failed") return "bg-red-400";
   return "bg-zinc-500";
 }
 
@@ -64,7 +66,12 @@ export default function Dashboard() {
 
   const [version, setVersion] = useState("");
   const [deployedBy, setDeployedBy] = useState("Joshua Ang");
-  const [lastKey, setLastKey] = useState("");
+  const [retry, setRetry] = useState<{
+    key: string;
+    service: string;
+    version: string;
+    deployedBy: string;
+  }>();
   const [isDeploying, setIsDeploying] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -73,41 +80,64 @@ export default function Dashboard() {
   // and disappears on the next refresh once it is healthy.
   const hasQueued = deployments.some((d) => d.status === "queued");
 
-  async function loadServices() {
+  const [refresh, setRefresh] = useState(0);
+  const active = services.some(
+    (s) => s.latest_status === "deploying" || s.latest_status === "queued",
+  );
+
+  function loadServices() {
     setIsRefreshing(true);
-    const started = Date.now();
-    try {
-      const data = await listServices();
-      setServices(data);
-      if (!selected && data.length > 0) setSelected(data[0]);
-      if (selected) {
-        const fresh = data.find((s) => s.name === selected.name);
-        if (fresh) setSelected(fresh);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load services");
-    } finally {
-      setLoading(false);
-      const elapsed = Date.now() - started;
-      if (elapsed < 500) await new Promise((r) => setTimeout(r, 500 - elapsed));
-      setIsRefreshing(false);
-    }
+    setRefresh((n) => n + 1);
   }
 
   useEffect(() => {
-    loadServices();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let ignore = false;
+    listServices()
+      .then((data) => {
+        if (ignore) return;
+        setServices(data);
+        setSelected((current) =>
+          data.find((s) => s.id === current?.id) ?? data[0] ?? null,
+        );
+      })
+      .catch((e: unknown) => {
+        if (!ignore) setError(e instanceof Error ? e.message : "Failed to load services");
+      })
+      .finally(() => {
+        if (!ignore) {
+          setLoading(false);
+          setIsRefreshing(false);
+        }
+      });
+    return () => { ignore = true; };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!active || isRefreshing) return;
+    const timer = window.setTimeout(loadServices, 5000);
+    return () => window.clearTimeout(timer);
+  }, [active, isRefreshing, services]);
 
   useEffect(() => {
     if (!selected) return;
-    setDeployPage(1);
+    let ignore = false;
     listDeployments(selected.name)
-      .then(setDeployments)
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : "Failed to load deployments"),
-      );
+      .then((rows) => {
+        if (!ignore) setDeployments(rows);
+      })
+      .catch((e: unknown) => {
+        if (!ignore) setError(e instanceof Error ? e.message : "Failed to load deployments");
+      });
+    return () => { ignore = true; };
   }, [selected]);
+
+  function selectService(service: Service) {
+    if (service.id === selected?.id) return;
+    setDeployments([]);
+    setDeployPage(1);
+    setSelected(service);
+    setRetry(undefined);
+  }
 
   async function handleCreateService(e: SubmitEvent) {
     e.preventDefault();
@@ -128,14 +158,14 @@ export default function Dashboard() {
       });
       setName("");
       setRepoUrl("");
-      await loadServices();
-      setSelected(created);
+      selectService(created);
+      loadServices();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create service");
     }
   }
 
-  async function handleDeploy(e: SubmitEvent, retryKey?: string) {
+  async function handleDeploy(e: SyntheticEvent, retryKey?: string) {
     e.preventDefault();
     if (!selected) return;
     setError("");
@@ -152,7 +182,7 @@ export default function Dashboard() {
     const key =
       retryKey ??
       `deploy-${selected.name}-${version}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    setLastKey(key);
+    setRetry(undefined);
     try {
       await createDeployment(
         selected.name,
@@ -160,10 +190,10 @@ export default function Dashboard() {
         key,
       );
       setVersion("");
-      await loadServices();
-      setDeployments(await listDeployments(selected.name));
+      loadServices();
       setDeployPage(1);
     } catch (err) {
+      setRetry({ key, service: selected.name, version, deployedBy });
       setError(err instanceof Error ? err.message : "Failed to deploy");
     } finally {
       const elapsed = Date.now() - started;
@@ -172,11 +202,11 @@ export default function Dashboard() {
     }
   }
 
-  const healthy = services.filter((s) => s.latest_status === "healthy").length;
+  const healthy = services.filter((s) => s.latest_status === "healthy" || s.latest_status === "rolled_back").length;
   const deploying = services.filter(
-    (s) => s.latest_status === "deploying",
+    (s) => s.latest_status === "deploying" || s.latest_status === "queued",
   ).length;
-  const failed = services.filter((s) => s.latest_status === "failed").length;
+  const failed = services.filter((s) => s.latest_status === "failed" || s.latest_status === "rollback_failed").length;
   const healthPct = services.length
     ? Math.round((healthy / services.length) * 100)
     : 0;
@@ -425,9 +455,9 @@ export default function Dashboard() {
             </svg>
             <span className="min-w-0 break-words">
               {error}
-              {lastKey && (
+              {retry && retry.service === selected?.name && retry.version === version && retry.deployedBy === deployedBy && (
                 <button
-                  onClick={(e) => handleDeploy(e, lastKey)}
+                  onClick={(e) => handleDeploy(e, retry.key)}
                   className="ml-3 cursor-pointer underline"
                 >
                   Retry with same key
@@ -480,7 +510,7 @@ export default function Dashboard() {
                 {services.map((s) => (
                   <button
                     key={s.id}
-                    onClick={() => setSelected(s)}
+                    onClick={() => selectService(s)}
                     className={`w-full cursor-pointer rounded-xl border px-3 py-3 text-left ${
                       selected?.id === s.id
                         ? "border-violet-500/60 bg-violet-500/10"
@@ -495,7 +525,7 @@ export default function Dashboard() {
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${statusDot(s.latest_status)}`}
                         />
-                        {s.latest_status ?? "never deployed"}
+                        {s.latest_status?.replaceAll("_", " ") ?? "never deployed"}
                       </span>
                     </span>
                     <span className="mt-1 block truncate text-sm text-zinc-400">
@@ -522,6 +552,17 @@ export default function Dashboard() {
                   <p className="mb-5 break-words text-sm text-zinc-400">
                     {selected.repo_url} &middot; {selected.owner_team}
                   </p>
+
+                  {selected.latest_status === "rolled_back" && (
+                    <p role="status" className="mb-4 text-sm text-amber-300">
+                      {selected.latest_version} failed. The previous release was restored and verified.
+                    </p>
+                  )}
+                  {selected.latest_status === "rollback_failed" && (
+                    <p role="alert" className="mb-4 text-sm text-red-300">
+                      Recovery after {selected.latest_version} could not be verified. Check Helm and pod health before deploying again.
+                    </p>
+                  )}
 
                   <form
                     onSubmit={(e) => handleDeploy(e)}
@@ -590,7 +631,7 @@ export default function Dashboard() {
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${statusDot(d.status)}`}
                             />
-                            {d.status}
+                            {d.status.replaceAll("_", " ")}
                           </span>
                           <span className="truncate font-medium">{d.version}</span>
                         </span>
