@@ -6,29 +6,80 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        working-directory: backend
+        shell: bash
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
-          go-version: '1.26'
-          cache: true
+          go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      - name: Check formatting
+        run: |
+          files=$(gofmt -l .)
+          if [[ -n "$files" ]]; then
+            echo "Run gofmt -w on these files:"
+            echo "$files"
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
-        working-directory: backend
-
-      - name: Test
-        run: go test ./...
-        working-directory: backend
-
+      - name: Test with race detection and coverage
+        run: |
+          go test -race -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build
         run: go build ./...
-        working-directory: backend
+      - name: Check standalone example modules
+        run: |
+          for module in services/*/go.mod; do
+            dir=$(dirname "$module")
+            go -C "$dir" vet ./...
+            go -C "$dir" test -race ./...
+            go -C "$dir" build -o "$RUNNER_TEMP/$(basename "$dir")" .
+          done
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - name: Type-check and build
+        run: bun run build
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.22.1
+      - name: Validate skill metadata
+        run: bun .github/ci/check-skills.js
+      - name: Lint and render stable and canary releases
+        run: |
+          helm lint --strict backend/charts/service
+          bun .github/ci/check-chart.js
