@@ -13,6 +13,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  STATUS_LABELS: >-
+    {"success":"✅ Success","failure":"❌ Failure","cancelled":"🚫 Cancelled","skipped":"⏭️ Skipped"}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -64,17 +68,17 @@ jobs:
         working-directory: .
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
-          ## Backend · ${{ job.status }}
+          ## Backend · ${{ fromJSON(env.STATUS_LABELS)[job.status] }}
 
           | Check | Result |
           | --- | --- |
-          | Checkout | ${{ steps.checkout.outcome }} |
-          | Set up Go | ${{ steps.go.outcome }} |
-          | Check formatting | ${{ steps.format.outcome }} |
-          | Vet | ${{ steps.vet.outcome }} |
-          | Test with race detection and coverage | ${{ steps.tests.outcome }} |
-          | Build | ${{ steps.build.outcome }} |
-          | Check standalone example modules | ${{ steps.examples.outcome }} |
+          | Checkout | ${{ fromJSON(env.STATUS_LABELS)[steps.checkout.outcome] }} |
+          | Set up Go | ${{ fromJSON(env.STATUS_LABELS)[steps.go.outcome] }} |
+          | Check formatting | ${{ fromJSON(env.STATUS_LABELS)[steps.format.outcome] }} |
+          | Vet | ${{ fromJSON(env.STATUS_LABELS)[steps.vet.outcome] }} |
+          | Test with race detection and coverage | ${{ fromJSON(env.STATUS_LABELS)[steps.tests.outcome] }} |
+          | Build | ${{ fromJSON(env.STATUS_LABELS)[steps.build.outcome] }} |
+          | Check standalone example modules | ${{ fromJSON(env.STATUS_LABELS)[steps.examples.outcome] }} |
 
           **Go statement coverage** · ${{ steps.tests.outputs.coverage || 'Unavailable' }}
           MARKDOWN
@@ -105,15 +109,15 @@ jobs:
         working-directory: .
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
-          ## Frontend · ${{ job.status }}
+          ## Frontend · ${{ fromJSON(env.STATUS_LABELS)[job.status] }}
 
           | Check | Result |
           | --- | --- |
-          | Checkout | ${{ steps.checkout.outcome }} |
-          | Set up Bun | ${{ steps.bun.outcome }} |
-          | Install dependencies | ${{ steps.install.outcome }} |
-          | Lint frontend | ${{ steps.lint.outcome }} |
-          | Type-check and build | ${{ steps.build.outcome }} |
+          | Checkout | ${{ fromJSON(env.STATUS_LABELS)[steps.checkout.outcome] }} |
+          | Set up Bun | ${{ fromJSON(env.STATUS_LABELS)[steps.bun.outcome] }} |
+          | Install dependencies | ${{ fromJSON(env.STATUS_LABELS)[steps.install.outcome] }} |
+          | Lint frontend | ${{ fromJSON(env.STATUS_LABELS)[steps.lint.outcome] }} |
+          | Type-check and build | ${{ fromJSON(env.STATUS_LABELS)[steps.build.outcome] }} |
           MARKDOWN
 
   infrastructure:
@@ -143,14 +147,14 @@ jobs:
         working-directory: .
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
-          ## Infrastructure · ${{ job.status }}
+          ## Infrastructure · ${{ fromJSON(env.STATUS_LABELS)[job.status] }}
 
           | Check | Result |
           | --- | --- |
-          | Checkout | ${{ steps.checkout.outcome }} |
-          | Set up Bun | ${{ steps.bun.outcome }} |
-          | Set up Helm | ${{ steps.helm.outcome }} |
-          | Validate skill metadata | ${{ steps.skills.outcome }} |
-          | Lint Helm chart | ${{ steps.lint.outcome }} |
-          | Check stable and canary manifests | ${{ steps.render.outcome }} |
+          | Checkout | ${{ fromJSON(env.STATUS_LABELS)[steps.checkout.outcome] }} |
+          | Set up Bun | ${{ fromJSON(env.STATUS_LABELS)[steps.bun.outcome] }} |
+          | Set up Helm | ${{ fromJSON(env.STATUS_LABELS)[steps.helm.outcome] }} |
+          | Validate skill metadata | ${{ fromJSON(env.STATUS_LABELS)[steps.skills.outcome] }} |
+          | Lint Helm chart | ${{ fromJSON(env.STATUS_LABELS)[steps.lint.outcome] }} |
+          | Check stable and canary manifests | ${{ fromJSON(env.STATUS_LABELS)[steps.render.outcome] }} |
           MARKDOWN
