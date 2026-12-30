@@ -2,6 +2,9 @@
 backend/forge
 backend/mini-forge
 backend/server
+# Temporary build contexts created by scripts/workflow.sh --live
+/backend/services/forge-e2e-[ab]/app
+/backend/services/forge-e2e-[ab]/Dockerfile
 forge
 mini-forge
 *.exe
