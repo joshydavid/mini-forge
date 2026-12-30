@@ -22,12 +22,15 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
+        id: checkout
       - uses: actions/setup-go@v6
+        id: go
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
       - name: Check formatting
+        id: format
         run: |
           files=$(gofmt -l .)
           if [[ -n "$files" ]]; then
@@ -36,14 +39,19 @@ jobs:
             exit 1
           fi
       - name: Vet
+        id: vet
         run: go vet ./...
       - name: Test with race detection and coverage
+        id: tests
         run: |
           go test -race -coverprofile=coverage.out ./...
-          go tool cover -func=coverage.out | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
+          coverage=$(go tool cover -func=coverage.out | awk '/^total:/ {print $NF}')
+          echo "coverage=$coverage" >> "$GITHUB_OUTPUT"
       - name: Build
+        id: build
         run: go build ./...
       - name: Check standalone example modules
+        id: examples
         run: |
           for module in services/*/go.mod; do
             dir=$(dirname "$module")
@@ -51,6 +59,25 @@ jobs:
             go -C "$dir" test -race ./...
             go -C "$dir" build -o "$RUNNER_TEMP/$(basename "$dir")" .
           done
+      - name: Publish job summary
+        if: always()
+        working-directory: .
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
+          ## Backend · ${{ job.status }}
+
+          | Check | Result |
+          | --- | --- |
+          | Checkout | ${{ steps.checkout.outcome }} |
+          | Set up Go | ${{ steps.go.outcome }} |
+          | Check formatting | ${{ steps.format.outcome }} |
+          | Vet | ${{ steps.vet.outcome }} |
+          | Test with race detection and coverage | ${{ steps.tests.outcome }} |
+          | Build | ${{ steps.build.outcome }} |
+          | Check standalone example modules | ${{ steps.examples.outcome }} |
+
+          **Go statement coverage** · ${{ steps.tests.outputs.coverage || 'Unavailable' }}
+          MARKDOWN
 
   frontend:
     runs-on: ubuntu-latest
@@ -59,27 +86,71 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v6
+        id: checkout
       - uses: oven-sh/setup-bun@v2
+        id: bun
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bun run lint
+      - name: Install dependencies
+        id: install
+        run: bun install --frozen-lockfile
+      - name: Lint frontend
+        id: lint
+        run: bun run lint
       - name: Type-check and build
+        id: build
         run: bun run build
+      - name: Publish job summary
+        if: always()
+        working-directory: .
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
+          ## Frontend · ${{ job.status }}
+
+          | Check | Result |
+          | --- | --- |
+          | Checkout | ${{ steps.checkout.outcome }} |
+          | Set up Bun | ${{ steps.bun.outcome }} |
+          | Install dependencies | ${{ steps.install.outcome }} |
+          | Lint frontend | ${{ steps.lint.outcome }} |
+          | Type-check and build | ${{ steps.build.outcome }} |
+          MARKDOWN
 
   infrastructure:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        id: checkout
       - uses: oven-sh/setup-bun@v2
+        id: bun
         with:
           bun-version: 1.4.5
       - uses: azure/setup-helm@v4
+        id: helm
         with:
           version: v3.22.1
       - name: Validate skill metadata
+        id: skills
         run: bun .github/ci/check-skills.js
-      - name: Lint and render stable and canary releases
+      - name: Lint Helm chart
+        id: lint
+        run: helm lint --strict backend/charts/service
+      - name: Check stable and canary manifests
+        id: render
+        run: bun .github/ci/check-chart.js
+      - name: Publish job summary
+        if: always()
+        working-directory: .
         run: |
-          helm lint --strict backend/charts/service
-          bun .github/ci/check-chart.js
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MARKDOWN'
+          ## Infrastructure · ${{ job.status }}
+
+          | Check | Result |
+          | --- | --- |
+          | Checkout | ${{ steps.checkout.outcome }} |
+          | Set up Bun | ${{ steps.bun.outcome }} |
+          | Set up Helm | ${{ steps.helm.outcome }} |
+          | Validate skill metadata | ${{ steps.skills.outcome }} |
+          | Lint Helm chart | ${{ steps.lint.outcome }} |
+          | Check stable and canary manifests | ${{ steps.render.outcome }} |
+          MARKDOWN
