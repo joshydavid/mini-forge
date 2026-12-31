@@ -88,7 +88,7 @@ var deployCmd = &cobra.Command{
 		out := cmd.OutOrStdout()
 
 		if resp.Header.Get("Idempotency-Replayed") == "true" {
-			fmt.Fprintln(out, "Existing deployment returned. No new rollout started.")
+			fmt.Fprintf(out, "Idempotent retry matched deployment #%d. No new rollout started.\n", dep.ID)
 		} else if resp.StatusCode == http.StatusAccepted {
 			fmt.Fprintln(out, "Deploy queued behind earlier requests for this service")
 		} else {
@@ -101,7 +101,7 @@ var deployCmd = &cobra.Command{
 		fmt.Fprintf(out, "  Status:    %s\n", dep.Status)
 		fmt.Fprintf(out, "  By:        %s\n", dep.DeployedBy)
 		fmt.Fprintf(out, "  At:        %s\n", dep.DeployedAt)
-		fmt.Fprintf(out, "  Response:  status: %s\n", resp.Status)
+		fmt.Fprintf(out, "  Response:  HTTP %s\n", resp.Status)
 		return nil
 	},
 }

@@ -98,7 +98,9 @@ func (h *DeploymentsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if dep.Status == "queued" {
+	if !created {
+		w.WriteHeader(http.StatusOK)
+	} else if dep.Status == "queued" {
 		w.WriteHeader(http.StatusAccepted) // 202
 	} else {
 		w.WriteHeader(http.StatusCreated) // 201

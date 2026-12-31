@@ -148,8 +148,8 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateDeploymentRequest'
       responses:
-        '201':
-          description: Deployment created (or the original, on a retry with the same key).
+        '200':
+          description: Matching retry returned the existing deployment and its current status.
           headers:
             Idempotency-Replayed:
               description: Present and true when the original deployment was returned.
@@ -159,13 +159,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deployment'
+        '201':
+          description: Deployment created and started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
         '202':
           description: Deployment is queued behind another rollout of this service.
-          headers:
-            Idempotency-Replayed:
-              description: Present and true when the original deployment was returned.
-              schema:
-                type: boolean
           content:
             application/json:
               schema:

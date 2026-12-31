@@ -120,7 +120,7 @@ func TestDeployCommand(t *testing.T) {
 			args:        []string{"checkout", "v1.3.0"},
 			wantPath:    "/api/v1/services/checkout/deployments",
 			wantVersion: "v1.3.0", customKey: "attempt-42", wantIdempKey: "attempt-42", replay: true,
-			wantOutSub: "No new rollout started",
+			wantOutSub: "Idempotent retry matched deployment #1. No new rollout started",
 		},
 		{
 			name:         "posts deployment with idempotency key and platform header",
@@ -128,7 +128,7 @@ func TestDeployCommand(t *testing.T) {
 			wantPath:     "/api/v1/services/checkout/deployments",
 			wantIdempKey: "forge-cli-checkout-v1.3.0",
 			wantVersion:  "v1.3.0",
-			wantOutSub:   "status: 201 Created",
+			wantOutSub:   "HTTP 201 Created",
 		},
 		{
 			name:       "invalid URL returns request error",
@@ -169,8 +169,10 @@ func TestDeployCommand(t *testing.T) {
 					_ = json.NewDecoder(r.Body).Decode(&gotBody)
 					if tc.replay {
 						w.Header().Set("Idempotency-Replayed", "true")
+						w.WriteHeader(http.StatusOK)
+					} else {
+						w.WriteHeader(http.StatusCreated)
 					}
-					w.WriteHeader(http.StatusCreated)
 					_, _ = w.Write([]byte(`{"id":1,"status":"deploying"}`))
 				}))
 				defer srv.Close()

@@ -536,7 +536,7 @@ func TestDeploymentsHandlerCreateAndIdempotency(t *testing.T) {
 				Status:     "healthy",
 				DeployedBy: "alice",
 			},
-			wantStatus:      http.StatusCreated,
+			wantStatus:      http.StatusOK,
 			wantDeployCalls: 0,
 			wantDepID:       42,
 			wantDelCountMin: 0,
@@ -693,9 +693,8 @@ func TestDeploymentsHandlerIdempotencyReplay(t *testing.T) {
 				}
 				rec := httptest.NewRecorder()
 				h.Create(rec, req)
-				// 201 = running now, 202 = queued behind another deploy.
-				if rec.Code != http.StatusCreated && rec.Code != http.StatusAccepted {
-					t.Fatalf("status = %d, want 201 or 202 (body: %s)", rec.Code, rec.Body.String())
+				if rec.Code != http.StatusOK && rec.Code != http.StatusCreated && rec.Code != http.StatusAccepted {
+					t.Fatalf("status = %d, want 200, 201 or 202 (body: %s)", rec.Code, rec.Body.String())
 				}
 				var out store.Deployment
 				if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -973,7 +972,7 @@ func TestDeploymentQueueRetries(t *testing.T) {
 				fresh++
 				check(w, 201, 1, "deploying", "")
 			} else {
-				check(w, 201, 1, "deploying", "true")
+				check(w, 200, 1, "deploying", "true")
 			}
 		}
 		if fresh != 1 {
@@ -985,12 +984,12 @@ func TestDeploymentQueueRetries(t *testing.T) {
 		} {
 			check(send(tc.service, "a", tc.version, tc.actor), 409, 0, "", "")
 		}
-		check(send("checkout", "a", "v1.0.0", "bob"), 201, 1, "deploying", "true")
+		check(send("checkout", "a", "v1.0.0", "bob"), 200, 1, "deploying", "true")
 		st.createDeploymentErr = errors.New("write failed")
 		check(send("checkout", "b", "v1.0.1", "bob"), 500, 0, "", "")
 		st.createDeploymentErr = nil
 		check(send("checkout", "b", "v1.0.1", "bob"), 202, 2, "queued", "")
-		check(send("checkout", "b", "v1.0.1", "bob"), 202, 2, "queued", "true")
+		check(send("checkout", "b", "v1.0.1", "bob"), 200, 2, "queued", "true")
 		check(send("checkout", "c", "v1.0.2", "bob"), 202, 3, "queued", "")
 		synctest.Wait()
 		if len(d.started) != 1 || len(cache.delCalls) != 3 {
@@ -998,8 +997,8 @@ func TestDeploymentQueueRetries(t *testing.T) {
 		}
 		close(d.release)
 		synctest.Wait()
-		check(send("checkout", "a", "v1.0.0", "bob"), 201, 1, "failed", "true")
-		check(send("checkout", "b", "v1.0.1", "bob"), 201, 2, "healthy", "true")
+		check(send("checkout", "a", "v1.0.0", "bob"), 200, 1, "failed", "true")
+		check(send("checkout", "b", "v1.0.1", "bob"), 200, 2, "healthy", "true")
 		check(send("checkout", "d", "v1.0.3", "bob"), 201, 4, "deploying", "")
 		synctest.Wait()
 		if got := strings.Join(d.started, ","); got != "v1.0.0,v1.0.1,v1.0.2,v1.0.3" {

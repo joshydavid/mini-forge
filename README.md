@@ -40,7 +40,7 @@ forge deployments checkout               # inspect the outcome
 forge deploy checkout v1.3.0 --idempotency-key checkout-v1.3.0-attempt-2
 ```
 
-The [REST API](backend/openapi.yaml) accepts an optional `Idempotency-Key` header. Matching retries return the original deployment ID and current status with `Idempotency-Replayed: true`, even during a rollout. The response is `202` while queued and `201` otherwise. Reusing a key with a different service, version or `deployed_by` returns `409`. Without a key, each submission creates a new attempt.
+The [REST API](backend/openapi.yaml) accepts an optional `Idempotency-Key` header. Matching retries return the original deployment ID and current status with `Idempotency-Replayed: true`, even during a rollout. Matching retries always return `200 OK`, including while queued. Reusing a key with a different service, version or `deployed_by` returns `409`. Without a key, each submission creates a new attempt.
 
 **Run one API instance.** PostgreSQL stores deployment history and keys. The queue lives in memory. After a restart, inspect interrupted deployments in Helm and Kubernetes before submitting a fresh attempt. Replaying an old key cannot restart a worker.
 
