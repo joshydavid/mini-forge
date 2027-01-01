@@ -46,14 +46,24 @@ Do not build a darwin binary. Do not commit the binary to git.
 
 ## Commits
 
-All lowercase, conventional commits, title + blank line + description:
+Use a lowercase conventional commit title, a blank line, and a detailed
+lowercase body. Explain the problem or motivation, how the change addresses
+it, and what users or maintainers will notice. Include relevant verification
+results and any important limitations. Use short paragraphs and wrap the body
+at about 72 characters. Preserve the spelling and case of required trailers.
 
 ```
 feat(canary): add canary deploys to deployer
 
-new version runs as a 1-replica canary, health-gated on
-kubectl rollout status, promoted only if healthy, otherwise
-deleted with stable untouched.
+deploying directly to stable can expose users to a broken release
+before the new pods pass their readiness checks.
+
+start one canary replica and wait for kubectl rollout status to
+succeed before promoting it. remove the canary if the check fails
+so the previous stable version keeps serving traffic.
+
+unit tests cover successful promotion and cleanup after a failed
+readiness check.
 ```
 
 Types: `feat`, `fix`, `test`, `ci`, `docs`, `chore`, `refactor`.
