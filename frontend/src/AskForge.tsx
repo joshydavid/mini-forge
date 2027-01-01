@@ -27,26 +27,21 @@ function newId(): string {
 // confirmation is still decidable. A page refresh starts a fresh thread.
 const threadId = newId();
 
-// Pending-confirmation flag shared by adapter, card, and composer.
+type Confirmation = { id: string; retry: boolean; name: string; version: string };
+type Outcome = { text: string; next?: Confirmation };
+
+// Persist the confirmation chain across modal close/reopen, including in-flight replies.
+const decidedDeploys = new Map<string, Outcome>();
 let pendingConfirmation = false;
 const pendingListeners = new Set<() => void>();
 function setPendingConfirmation(value: boolean) {
   pendingConfirmation = value;
   pendingListeners.forEach((notify) => notify());
 }
-function usePendingConfirmation() {
-  return useSyncExternalStore(
-    (notify) => {
-      pendingListeners.add(notify);
-      return () => pendingListeners.delete(notify);
-    },
-    () => pendingConfirmation,
-  );
+function subscribePending(notify: () => void) {
+  pendingListeners.add(notify);
+  return () => pendingListeners.delete(notify);
 }
-
-// Confirmations already decided this page load, keyed by name:version,
-// so closing and reopening the modal does not ask again.
-const decidedDeploys = new Map<string, string>();
 
 type ChatResponse = {
   reply: string;
@@ -57,8 +52,10 @@ type ChatResponse = {
     result?: unknown;
   }[];
   status: "completed" | "awaiting_confirmation";
-  pending_confirmation: { name: string; version: string } | null;
+  pending_confirmation: Confirmation | null;
 };
+
+class StaleConfirmation extends Error {}
 
 async function postChat(path: string, body: unknown, signal?: AbortSignal): Promise<ChatResponse> {
   const res = await fetch(path, {
@@ -67,6 +64,7 @@ async function postChat(path: string, body: unknown, signal?: AbortSignal): Prom
     body: JSON.stringify(body),
     signal,
   });
+  if (res.status === 409) throw new StaleConfirmation();
   if (!res.ok) throw new Error(`LLM server ${res.status}`);
   return (await res.json()) as ChatResponse;
 }
@@ -81,14 +79,14 @@ const adapter: ChatModelAdapter = {
 
     if (data.status === "awaiting_confirmation" && data.pending_confirmation) {
       setPendingConfirmation(true);
-      const { name, version } = data.pending_confirmation;
+      const { id, retry, name, version } = data.pending_confirmation;
       return {
         content: [
           { type: "text" as const, text: data.reply },
           {
             type: "tool-call" as const,
-            toolCallId: newId(),
-            toolName: "deploy_service",
+            toolCallId: id,
+            toolName: retry ? "retry_deploy" : "deploy_service",
             args: { name, version },
             argsText: JSON.stringify({ name, version }),
             result: undefined,
@@ -124,35 +122,8 @@ function ToolCallView({ part }: { part: ToolCallMessagePart }) {
     .join(", ");
   const result = part.result;
   const isPendingDeploy =
-    part.toolName === "deploy_service" && result === undefined;
-  const deployKey = `${part.args?.name}:${part.args?.version}`;
-  const [decisionState, setDecisionState] = useState<
-    "idle" | "sending" | "done"
-  >("idle");
-  const [outcome, setOutcome] = useState<string | null>(
-    () => decidedDeploys.get(deployKey) ?? null,
-  );
-
-  async function decide(decision: "approve" | "reject") {
-    setDecisionState("sending");
-    try {
-      const data = await postChat("/chat/resume", {
-        thread_id: threadId,
-        decision,
-      });
-      const text = data.reply.replaceAll("**", "");
-      decidedDeploys.set(deployKey, text);
-      setOutcome(text);
-      setDecisionState("done");
-      setPendingConfirmation(data.status === "awaiting_confirmation");
-    } catch {
-      const text = "That confirmation is no longer pending. Ask again to retry.";
-      decidedDeploys.set(deployKey, text);
-      setOutcome(text);
-      setDecisionState("done");
-      setPendingConfirmation(false);
-    }
-  }
+    (part.toolName === "deploy_service" || part.toolName === "retry_deploy") &&
+    result === undefined;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <details className="group">
@@ -178,27 +149,85 @@ function ToolCallView({ part }: { part: ToolCallMessagePart }) {
         )}
       </details>
       {isPendingDeploy && (
-        <div className="flex flex-col gap-2 pt-0.5">
-          {outcome ? (
-            <p className="text-xs leading-relaxed text-zinc-400">{outcome}</p>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                onClick={() => decide("approve")}
-                disabled={decisionState !== "idle"}
-                className="cursor-pointer rounded-full bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-100 shadow-[0_0_0_1px_rgba(167,139,250,0.55),0_0_18px_rgba(124,58,237,0.25)] backdrop-blur transition hover:bg-white/10 hover:shadow-[0_0_0_1px_rgba(167,139,250,0.8),0_0_24px_rgba(124,58,237,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Confirm deploy
-              </button>
-              <button
-                onClick={() => decide("reject")}
-                disabled={decisionState !== "idle"}
-                className="cursor-pointer rounded-full bg-white/[0.04] px-4 py-1.5 text-xs text-zinc-300 shadow-[0_0_0_1px_rgba(255,255,255,0.14)] backdrop-blur transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Cancel
-              </button>
+        <DeployConfirmation id={part.toolCallId} retry={part.toolName === "retry_deploy"} />
+      )}
+    </div>
+  );
+}
+
+function DeployConfirmation({ id, retry }: Pick<Confirmation, "id" | "retry">) {
+  const [decisionState, setDecisionState] = useState<
+    "idle" | "sending"
+  >("idle");
+  const [unsent, setUnsent] = useState<"approve" | "reject" | null>(null);
+  const outcome = useSyncExternalStore(subscribePending, () => decidedDeploys.get(id));
+
+  async function decide(decision: "approve" | "reject") {
+    setDecisionState("sending");
+    try {
+      const data = await postChat("/chat/resume", {
+        thread_id: threadId,
+        confirmation_id: id,
+        decision,
+      });
+      const next = data.status === "awaiting_confirmation" ? data.pending_confirmation : null;
+      decidedDeploys.set(id, next
+        ? { text: decision === "approve" ? "Approved." : "Cancelled.", next }
+        : { text: data.reply.replaceAll("**", "") });
+      setPendingConfirmation(!!next);
+    } catch (error) {
+      if (!(error instanceof StaleConfirmation)) {
+        setUnsent(decision);
+        setDecisionState("idle");
+        return;
+      }
+      const text = "Confirmation closed. Check deployment history before starting a new attempt.";
+      decidedDeploys.set(id, { text });
+      setPendingConfirmation(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 pt-0.5">
+      {outcome ? (
+        <>
+          <p className="text-xs leading-relaxed text-zinc-400">{outcome.text}</p>
+          {outcome.next && (
+            <div className="flex flex-col gap-2">
+              <p>
+                {outcome.next.retry ? "Retry deployment of" : "Deploy"}{" "}
+                <strong>{outcome.next.name}</strong> <strong>{outcome.next.version}</strong>?
+              </p>
+              <DeployConfirmation key={outcome.next.id} {...outcome.next} />
             </div>
           )}
+        </>
+      ) : unsent ? (
+        <div className="text-xs text-amber-300">
+          No response received.{" "}
+          <button
+            className="cursor-pointer underline disabled:opacity-50"
+            disabled={decisionState !== "idle"}
+            onClick={() => decide(unsent)}
+          >
+            {unsent === "approve" ? "Resend approval" : "Resend cancellation"}
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <button
+            onClick={() => decide("approve")}
+            disabled={decisionState !== "idle"}
+            className="cursor-pointer rounded-full bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-100 shadow-[0_0_0_1px_rgba(167,139,250,0.55),0_0_18px_rgba(124,58,237,0.25)] backdrop-blur transition hover:bg-white/10 hover:shadow-[0_0_0_1px_rgba(167,139,250,0.8),0_0_24px_rgba(124,58,237,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {retry ? "Confirm retry" : "Confirm deploy"}
+          </button>
+          <button
+            onClick={() => decide("reject")}
+            disabled={decisionState !== "idle"}
+            className="cursor-pointer rounded-full bg-white/[0.04] px-4 py-1.5 text-xs text-zinc-300 shadow-[0_0_0_1px_rgba(255,255,255,0.14)] backdrop-blur transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
         </div>
       )}
     </div>
@@ -234,7 +263,7 @@ function AssistantMessage() {
 }
 
 function Thread() {
-  const pending = usePendingConfirmation();
+  const pending = useSyncExternalStore(subscribePending, () => pendingConfirmation);
   return (
     <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
       <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">

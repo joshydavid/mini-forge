@@ -64,7 +64,10 @@ Each worker allows ten minutes per deployment, with a separate three-minute reco
 
 ### Ask Forge
 
-Ask Forge is an AI agent behind a FastAPI bridge. It calls the same Go REST API through three tools, `get_services`, `get_service` and `deploy_service`, so a chat deploy goes through the same canary, circuit breaker and metrics as a dashboard deploy.
+Ask Forge uses `get_services` and `get_service` to check status. Both deployment tools call the Go REST API and require confirmation.
+
+- **Deploy** with “deploy checkout v1.3.0”. Repeating the request uses the original Ask Forge deployment key and returns that attempt’s current status.
+- **Retry** with “retry checkout v1.3.0”. Choose **Confirm retry** to start a fresh attempt for the same tag. Each confirmation gets its own key. If the API connection drops or times out, Ask Forge resends once with the same key. If the outcome is still unknown, check deployment history before approving another attempt.
 
 ```mermaid
 sequenceDiagram

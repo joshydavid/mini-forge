@@ -5,6 +5,7 @@ import os
 
 import requests
 from dotenv import load_dotenv
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 load_dotenv()
@@ -34,16 +35,34 @@ def deploy_service(name: str, version: str) -> str:
     """Deploy a service version, e.g. deploy apple-tv v1.0.26.
     Version must be vX.Y.Z. This starts a real canary deploy."""
 
-    headers = {
-        **HEADERS,
-        "Idempotency-Key": f"llm-agent-{name}-{version}",
-    }
-    r = requests.post(
-        f"{BASE}/api/v1/services/{name}/deployments",
-        headers=headers,
-        json={"version": version, "deployed_by": "llm-agent"},
-        timeout=10,
-    )
+    return _submit_deploy(name, version, f"llm-agent-{name}-{version}")
+
+
+@tool
+def retry_deploy(name: str, version: str, config: RunnableConfig) -> str:
+    """Start a fresh attempt for an explicitly requested retry of a service version (vX.Y.Z)."""
+    # The checkpointed confirmation survives a lost response or a resumed tool call.
+    confirmation_id = config["configurable"]["confirmation_id"]
+    return _submit_deploy(name, version, f"llm-agent-retry-{confirmation_id}")
+
+
+def _submit_deploy(name: str, version: str, key: str) -> str:
+    headers = {**HEADERS, "Idempotency-Key": key}
+    for attempt in range(2):
+        try:
+            r = requests.post(
+                f"{BASE}/api/v1/services/{name}/deployments",
+                headers=headers,
+                json={"version": version, "deployed_by": "llm-agent"},
+                timeout=10,
+            )
+            break
+        except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError):
+            if attempt:
+                return (
+                    f"status=unknown: could not confirm submission of {name} {version}. "
+                    "Check deployment history before requesting a new attempt."
+                )
 
     if r.headers.get("Idempotency-Replayed") == "true":
         return (

@@ -7,7 +7,7 @@ import json
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from langgraph.types import Command
+from langgraph.types import Command, Interrupt
 from pydantic import BaseModel
 
 from mini_forge_llm.agent import agent, extract_text
@@ -28,11 +28,14 @@ class ChatRequest(BaseModel):
 
 
 class ResumeRequest(BaseModel):
+    confirmation_id: str
     thread_id: str
     decision: str  # "approve" or "reject"
 
 
 class PendingConfirmation(BaseModel):
+    id: str
+    retry: bool
     name: str
     version: str
 
@@ -72,28 +75,28 @@ def collect(messages) -> tuple[str, list[ToolCall]]:
 
 def action_args(action: dict) -> dict:
     """Read tool arguments from an interrupt action, either key shape."""
-    print("ACTION:", action, flush=True)
     return action.get("arguments") or action.get("args") or {}
 
 
-def pending_action(config) -> dict | None:
-    """Return the pending deploy action for this thread, if any."""
-    state = agent.get_state(config)
-    for task in state.tasks:
-        for interrupt in getattr(task, "interrupts", []) or []:
-            actions = interrupt.value.get("action_requests") or []
-            if actions:
-                return actions[0]
+def pending_action(config) -> Interrupt | None:
+    """Return the checkpointed confirmation so a stale decision cannot approve a retry."""
+    for task in agent.get_state(config).tasks:
+        for interrupt in task.interrupts:
+            if interrupt.value.get("action_requests"):
+                return interrupt
     return None
 
 
-def confirmation_response(action: dict) -> ChatResponse:
+def confirmation_response(interrupt: Interrupt) -> ChatResponse:
+    action = interrupt.value["action_requests"][0]
     args = action_args(action)
+    retry = action["name"] == "retry_deploy"
+    verb = "Retry deployment of" if retry else "Deploy"
     return ChatResponse(
-        reply=f"Deploy **{args['name']}** **{args['version']}**?",
+        reply=f"{verb} **{args['name']}** **{args['version']}**?",
         status="awaiting_confirmation",
         pending_confirmation=PendingConfirmation(
-            name=args["name"], version=args["version"]
+            id=interrupt.id, retry=retry, name=args["name"], version=args["version"]
         ),
     )
 
@@ -121,9 +124,7 @@ def chat(req: ChatRequest) -> ChatResponse:
     )
 
     if result.interrupts:
-        return confirmation_response(
-            result.interrupts[0].value["action_requests"][0]
-        )
+        return confirmation_response(result.interrupts[0])
 
     messages = result.value["messages"][before:]
     reply, tool_calls = collect(messages)
@@ -134,12 +135,14 @@ def chat(req: ChatRequest) -> ChatResponse:
 def resume(req: ResumeRequest) -> ChatResponse:
     config = {"configurable": {"thread_id": req.thread_id}}
 
-    if pending_action(config) is None:
+    pending = pending_action(config)
+    if pending is None or pending.id != req.confirmation_id:
         raise HTTPException(
             status_code=409,
-            detail="No deploy confirmation is pending on this thread.",
+            detail="This confirmation is no longer pending.",
         )
 
+    config["configurable"]["confirmation_id"] = pending.id
     if req.decision == "approve":
         decision = {"type": "approve"}
     elif req.decision == "reject":
@@ -152,15 +155,13 @@ def resume(req: ResumeRequest) -> ChatResponse:
 
     before = len(agent.get_state(config).values.get("messages", []))
     result = agent.invoke(
-        Command(resume={"decisions": [decision]}),
+        Command(resume={pending.id: {"decisions": [decision]}}),
         config=config,
         version="v2",
     )
 
     if result.interrupts:
-        return confirmation_response(
-            result.interrupts[0].value["action_requests"][0]
-        )
+        return confirmation_response(result.interrupts[0])
 
     messages = result.value["messages"][before:]
     reply, tool_calls = collect(messages)
