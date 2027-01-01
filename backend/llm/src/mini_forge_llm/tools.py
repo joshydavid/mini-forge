@@ -1,7 +1,9 @@
 """Tools the LLM agent can call. Each one is a plain function
 that talks to the Mini-Forge Go API over REST."""
 
+import json
 import os
+from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
@@ -28,6 +30,31 @@ def get_service(name: str) -> str:
 
     r = requests.get(f"{BASE}/api/v1/services/{name}", headers=HEADERS, timeout=10)
     return r.text
+
+
+@tool
+def get_deployments(name: str) -> str:
+    """Show a service's ten most recent deployment attempts, newest first."""
+    r = requests.get(
+        f"{BASE}/api/v1/services/{quote(name, safe='')}/deployments",
+        headers=HEADERS,
+        timeout=10,
+    )
+    if not r.ok:
+        return r.text
+    # Tool messages carry text. Keep the rows as JSON so the bridge can
+    # recover the same structured result for both empty and populated lists.
+    rows = r.json()
+    return json.dumps((rows or [])[:10])
+
+
+@tool
+def prepare_deployment(name: str = "", version: str = "", retry: bool = False) -> str:
+    """Display a release form when the user asks to deploy or retry with missing details.
+
+    Prefill only values the user provided. This tool performs no deployment.
+    """
+    return "Release form displayed. Wait for the user to review and submit the details."
 
 
 @tool

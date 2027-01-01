@@ -64,8 +64,10 @@ Each worker allows ten minutes per deployment, with a separate three-minute reco
 
 ### Ask Forge
 
-Ask Forge uses `get_services` and `get_service` to check status. Both deployment tools call the Go REST API and require confirmation.
+Ask Forge renders each conversation turn with [OpenUI](https://www.openui.com/docs/surfaces/react). The agent chooses tools and the client composes their results into interactive cards. Model text and tool data stay outside the OpenUI program. Approval buttons use the confirmation ID issued by the chat server.
 
+- **Inspect** with “show all services”. Filter by status and choose a service to see its latest attempt. **History** shows up to ten recent deployments, newest first. A failed attempt offers a retry for its exact version.
+- **Prepare a release** with **Deploy a version**. Pick a service and enter a tag, then review the request in chat. If you ask to deploy or retry with missing details, the agent can open this form in its reply. Confirm or cancel before Ask Forge submits it.
 - **Deploy** with “deploy checkout v1.3.0”. Repeating the request uses the original Ask Forge deployment key and returns that attempt’s current status.
 - **Retry** with “retry checkout v1.3.0”. Choose **Confirm retry** to start a fresh attempt for the same tag. Each confirmation gets its own key. If the API connection drops or times out, Ask Forge resends once with the same key. If the outcome is still unknown, check deployment history before approving another attempt.
 
@@ -145,7 +147,7 @@ The checks use mocks and local chart rendering. They do not deploy to a cluster.
 |---|---|
 | Backend | Go, REST + gRPC |
 | CLI | Cobra (Go) |
-| Frontend | React + TypeScript, Vite, Tailwind, Bun, assistant-ui |
+| Frontend | React + TypeScript, Vite, Tailwind, Bun, OpenUI |
 | LLM | Python, LangGraph, FastAPI, Gemini |
 | Data | PostgreSQL, Redis |
 | Platform | K3s, Helm, Podman, Container Registry, Terraform |

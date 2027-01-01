@@ -749,7 +749,7 @@ export default function Dashboard() {
             </section>
           </div>
         )}
-        <AskForge />
+        <AskForge services={services} selected={selected} onDeploy={loadServices} />
       </main>
     </div>
   );

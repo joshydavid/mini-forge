@@ -55,7 +55,7 @@ class ChatResponse(BaseModel):
 
 
 def collect(messages) -> tuple[str, list[ToolCall]]:
-    """Collect tool calls + results so the UI can show chips."""
+    """Match tool results to their calls for the interactive response."""
     calls: dict[str, ToolCall] = {}
     for msg in messages:
         for call in getattr(msg, "tool_calls", None) or []:
@@ -110,11 +110,11 @@ def healthz() -> dict:
 def chat(req: ChatRequest) -> ChatResponse:
     config = {"configurable": {"thread_id": req.thread_id}}
 
-    if pending_action(config) is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="A deploy confirmation is already pending on this thread.",
-        )
+    pending = pending_action(config)
+    if pending is not None:
+        # The original HTTP response may have been lost after checkpointing.
+        # Return the same decision without running the new message.
+        raise HTTPException(status_code=409, detail=confirmation_response(pending).model_dump())
 
     before = len(agent.get_state(config).values.get("messages", []))
     result = agent.invoke(
@@ -136,7 +136,11 @@ def resume(req: ResumeRequest) -> ChatResponse:
     config = {"configurable": {"thread_id": req.thread_id}}
 
     pending = pending_action(config)
-    if pending is None or pending.id != req.confirmation_id:
+    if pending is not None and pending.id != req.confirmation_id:
+        # A lost resume response may have contained the next approval.
+        # Never apply the previous decision to this new interrupt.
+        raise HTTPException(status_code=409, detail=confirmation_response(pending).model_dump())
+    if pending is None:
         raise HTTPException(
             status_code=409,
             detail="This confirmation is no longer pending.",
@@ -153,7 +157,9 @@ def resume(req: ResumeRequest) -> ChatResponse:
     else:
         raise HTTPException(status_code=400, detail="decision must be approve or reject")
 
-    before = len(agent.get_state(config).values.get("messages", []))
+    # The approval interrupted the agent after it requested the tool.
+    # Include that request so collect can match the resumed tool result.
+    before = len(agent.get_state(config).values.get("messages", [])) - 1
     result = agent.invoke(
         Command(resume={pending.id: {"decisions": [decision]}}),
         config=config,

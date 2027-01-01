@@ -1,378 +1,317 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowUp, Mic, Sparkles, Square, X } from "lucide-react";
+import type { Service } from "./types";
 import {
-  AssistantModalPrimitive,
-  AuiIf,
-  AssistantRuntimeProvider,
-  ComposerPrimitive,
-  MessagePrimitive,
-  ThreadPrimitive,
-  useLocalRuntime,
-  WebSpeechDictationAdapter,
-  type ChatModelAdapter,
-  type ToolCallMessagePart,
-} from "@assistant-ui/react";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
-import remarkGfm from "remark-gfm";
+  Chat,
+  postChat,
+  StaleConfirmation,
+  IncompatibleConfirmation,
+  type Decision,
+  type Turn,
+} from "./ask-forge/chat";
 
-// crypto.randomUUID needs a secure context (HTTPS or localhost), and the
-// dashboard is served over plain HTTP from the VM, so fall back gracefully.
-function newId(): string {
-  return (
-    crypto.randomUUID?.() ??
-    `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
-}
+const Surface = lazy(() => {
+  // OpenUI checks this flag when its web entry loads in development.
+  if (import.meta.env.DEV) {
+    Reflect.set(globalThis, Symbol.for("openui.devtools.autoMount"), true);
+  }
+  return import("./ask-forge/Surface");
+});
 
-// One thread per page load: survives modal close/reopen, so a pending
-// confirmation is still decidable. A page refresh starts a fresh thread.
-const threadId = newId();
+// Plain HTTP on the VM may lack randomUUID. Keep the thread through close/reopen.
+const thread =
+  crypto.randomUUID?.() ??
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-type Confirmation = { id: string; retry: boolean; name: string; version: string };
-type Outcome = { text: string; next?: Confirmation };
-
-// Persist the confirmation chain across modal close/reopen, including in-flight replies.
-const decidedDeploys = new Map<string, Outcome>();
-let pendingConfirmation = false;
-const pendingListeners = new Set<() => void>();
-function setPendingConfirmation(value: boolean) {
-  pendingConfirmation = value;
-  pendingListeners.forEach((notify) => notify());
-}
-function subscribePending(notify: () => void) {
-  pendingListeners.add(notify);
-  return () => pendingListeners.delete(notify);
-}
-
-type ChatResponse = {
-  reply: string;
-  tool_calls?: {
-    id: string;
-    name: string;
-    args: ToolCallMessagePart["args"];
-    result?: unknown;
-  }[];
-  status: "completed" | "awaiting_confirmation";
-  pending_confirmation: Confirmation | null;
+type Recognition = {
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: (event: { results: SpeechRecognitionResultList }) => void;
+  onend: () => void;
+  onerror: () => void;
 };
-
-class StaleConfirmation extends Error {}
-
-async function postChat(path: string, body: unknown, signal?: AbortSignal): Promise<ChatResponse> {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (res.status === 409) throw new StaleConfirmation();
-  if (!res.ok) throw new Error(`LLM server ${res.status}`);
-  return (await res.json()) as ChatResponse;
-}
-
-// Adapter: assistant-ui runtime -> Mini-Forge LLM server (/chat via Vite proxy)
-const adapter: ChatModelAdapter = {
-  async run({ messages, abortSignal }) {
-    const last = messages.at(-1);
-    const text =
-      last?.content.find((part) => part.type === "text")?.text ?? "";
-    const data = await postChat("/chat", { message: text, thread_id: threadId }, abortSignal);
-
-    if (data.status === "awaiting_confirmation" && data.pending_confirmation) {
-      setPendingConfirmation(true);
-      const { id, retry, name, version } = data.pending_confirmation;
-      return {
-        content: [
-          { type: "text" as const, text: data.reply },
-          {
-            type: "tool-call" as const,
-            toolCallId: id,
-            toolName: retry ? "retry_deploy" : "deploy_service",
-            args: { name, version },
-            argsText: JSON.stringify({ name, version }),
-            result: undefined,
-          },
-        ],
-      };
-    }
-
-    return {
-      content: [
-        ...(data.tool_calls ?? []).map((c) => ({
-          type: "tool-call" as const,
-          toolCallId: c.id,
-          toolName: c.name,
-          args: c.args,
-          argsText: JSON.stringify(c.args),
-          result: c.result,
-        })),
-        { type: "text" as const, text: data.reply },
-      ],
-    };
-  },
+const speech = window as Window & {
+  SpeechRecognition?: new () => Recognition;
+  webkitSpeechRecognition?: new () => Recognition;
 };
+const Dictation = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
 
+function Composer({
+  blocked,
+  pending,
+  send,
+}: {
+  blocked: boolean;
+  pending: boolean;
+  send: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [voiceError, setVoiceError] = useState(false);
+  const [mic, setMic] = useState<Recognition | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!blocked) input.current?.focus();
+    return () => mic?.abort();
+  }, [blocked, mic]);
 
-function ToolCallView({ part }: { part: ToolCallMessagePart }) {
-  const displayArgs =
-    part.toolName === "get_services" && !part.args?.team
-      ? { team: "platform", ...(part.args ?? {}) }
-      : (part.args ?? {});
-  const args = Object.entries(displayArgs)
-    .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
-    .join(", ");
-  const result = part.result;
-  const isPendingDeploy =
-    (part.toolName === "deploy_service" || part.toolName === "retry_deploy") &&
-    result === undefined;
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-zinc-300">
-          {result === undefined ? (
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-400" aria-label="Running" />
-          ) : result && typeof result === "object" && "error" in result ? (
-            <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-400" aria-label="Failed">
-              <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </span>
-          ) : (
-            <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-400" aria-label="Done">
-              <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
-            </span>
-          )}
-          {part.toolName}({args}){" "}
-          <span className="inline-block transition-transform group-open:rotate-90">›</span>
-        </summary>
-        {result !== undefined && (
-          <pre className="mt-1.5 overflow-x-auto rounded-lg bg-zinc-900 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-zinc-500">
-            {JSON.stringify(result, null, 2)}
-          </pre>
-        )}
-      </details>
-      {isPendingDeploy && (
-        <DeployConfirmation id={part.toolCallId} retry={part.toolName === "retry_deploy"} />
-      )}
-    </div>
-  );
-}
-
-function DeployConfirmation({ id, retry }: Pick<Confirmation, "id" | "retry">) {
-  const [decisionState, setDecisionState] = useState<
-    "idle" | "sending"
-  >("idle");
-  const [unsent, setUnsent] = useState<"approve" | "reject" | null>(null);
-  const outcome = useSyncExternalStore(subscribePending, () => decidedDeploys.get(id));
-
-  async function decide(decision: "approve" | "reject") {
-    setDecisionState("sending");
+  function dictate() {
+    if (mic) return mic.stop();
+    if (!Dictation) return;
+    setVoiceError(false);
+    const recognition = new Dictation();
+    recognition.onresult = ({ results }) =>
+      setDraft((prev) =>
+        [prev.trim(), results[0][0].transcript].filter(Boolean).join(" "),
+      );
+    recognition.onend = () => setMic(null);
+    recognition.onerror = () => setVoiceError(true);
     try {
-      const data = await postChat("/chat/resume", {
-        thread_id: threadId,
-        confirmation_id: id,
-        decision,
-      });
-      const next = data.status === "awaiting_confirmation" ? data.pending_confirmation : null;
-      decidedDeploys.set(id, next
-        ? { text: decision === "approve" ? "Approved." : "Cancelled.", next }
-        : { text: data.reply.replaceAll("**", "") });
-      setPendingConfirmation(!!next);
-    } catch (error) {
-      if (!(error instanceof StaleConfirmation)) {
-        setUnsent(decision);
-        setDecisionState("idle");
-        return;
-      }
-      const text = "Confirmation closed. Check deployment history before starting a new attempt.";
-      decidedDeploys.set(id, { text });
-      setPendingConfirmation(false);
+      recognition.start();
+      setMic(recognition);
+    } catch {
+      setVoiceError(true);
     }
   }
+
   return (
-    <div className="flex flex-col gap-2 pt-0.5">
-      {outcome ? (
-        <>
-          <p className="text-xs leading-relaxed text-zinc-400">{outcome.text}</p>
-          {outcome.next && (
-            <div className="flex flex-col gap-2">
-              <p>
-                {outcome.next.retry ? "Retry deployment of" : "Deploy"}{" "}
-                <strong>{outcome.next.name}</strong> <strong>{outcome.next.version}</strong>?
-              </p>
-              <DeployConfirmation key={outcome.next.id} {...outcome.next} />
-            </div>
-          )}
-        </>
-      ) : unsent ? (
-        <div className="text-xs text-amber-300">
-          No response received.{" "}
-          <button
-            className="cursor-pointer underline disabled:opacity-50"
-            disabled={decisionState !== "idle"}
-            onClick={() => decide(unsent)}
-          >
-            {unsent === "approve" ? "Resend approval" : "Resend cancellation"}
-          </button>
-        </div>
-      ) : (
-        <div className="flex gap-2">
-          <button
-            onClick={() => decide("approve")}
-            disabled={decisionState !== "idle"}
-            className="cursor-pointer rounded-full bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-100 shadow-[0_0_0_1px_rgba(167,139,250,0.55),0_0_18px_rgba(124,58,237,0.25)] backdrop-blur transition hover:bg-white/10 hover:shadow-[0_0_0_1px_rgba(167,139,250,0.8),0_0_24px_rgba(124,58,237,0.4)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {retry ? "Confirm retry" : "Confirm deploy"}
-          </button>
-          <button
-            onClick={() => decide("reject")}
-            disabled={decisionState !== "idle"}
-            className="cursor-pointer rounded-full bg-white/[0.04] px-4 py-1.5 text-xs text-zinc-300 shadow-[0_0_0_1px_rgba(255,255,255,0.14)] backdrop-blur transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-        </div>
+    <form
+      className="mx-3 mt-3 mb-[max(12px,env(safe-area-inset-bottom))] flex flex-wrap items-end gap-1 rounded-[22px] border border-white/15 bg-zinc-800/90 p-2.5 transition focus-within:border-violet-300/60 sm:mx-6 sm:mb-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.trim() || blocked || mic) return;
+        send(draft.trim());
+        setDraft("");
+      }}
+    >
+      {voiceError && (
+        <span className="w-full pl-2 text-orange-200" role="alert">
+          Voice input unavailable. Type your message below.
+        </span>
       )}
-    </div>
-  );
-}
-
-function UserMessage() {
-  return (
-    <MessagePrimitive.Root className="flex justify-end">
-      <div className="max-w-[85%] rounded-2xl bg-[#333537] px-4 py-2.5 text-sm text-zinc-100">
-        <MessagePrimitive.Parts />
-      </div>
-    </MessagePrimitive.Root>
-  );
-}
-
-function AssistantMessage() {
-  return (
-    <MessagePrimitive.Root className="flex justify-start">
-      <div className="flex w-full min-w-0 flex-col gap-2.5 text-sm leading-relaxed text-zinc-200">
-        <MessagePrimitive.Parts>
-          {({ part }) =>
-            part.type === "text" ? (
-              <MarkdownTextPrimitive remarkPlugins={[remarkGfm]} />
-            ) : part.type === "tool-call" ? (
-              <ToolCallView part={part} />
-            ) : null
+      <textarea
+        className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none p-2 text-base outline-none placeholder:text-zinc-400 sm:text-sm"
+        aria-label="Message Ask Forge"
+        ref={input}
+        rows={1}
+        disabled={blocked}
+        placeholder={
+          pending
+            ? "Review above"
+            : blocked
+              ? "Thinking…"
+              : mic
+                ? "Listening…"
+                : "Ask Forge…"
+        }
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
           }
-        </MessagePrimitive.Parts>
-      </div>
-    </MessagePrimitive.Root>
+        }}
+      />
+      {Dictation && (
+        <button
+          className="rounded-xl p-2.5 text-zinc-300 hover:bg-white/10"
+          type="button"
+          disabled={blocked}
+          aria-label={mic ? "Stop listening" : "Voice input"}
+          onClick={dictate}
+        >
+          {mic ? <Square size={16} /> : <Mic size={18} />}
+        </button>
+      )}
+      <button
+        className="rounded-xl bg-violet-300 p-2.5 text-violet-950 enabled:hover:bg-violet-200"
+        type="submit"
+        disabled={blocked || !draft.trim() || !!mic}
+        aria-label="Send message"
+      >
+        <ArrowUp size={20} />
+      </button>
+    </form>
   );
 }
 
-function Thread() {
-  const pending = useSyncExternalStore(subscribePending, () => pendingConfirmation);
-  return (
-    <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-      <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-        <ThreadPrimitive.Empty>
-          <div className="flex flex-col gap-2">
-            <p className="bg-gradient-to-r from-blue-400 via-violet-400 to-pink-400 bg-clip-text pb-3 text-2xl font-medium text-transparent">Hello, Joshua</p>
-            <p className="pb-2 text-sm text-zinc-400">Ask about services, or deploy a version.</p>
-            {[
-              "what services are running?",
-              "what is apple-tv status?",
-              ].map((s) => (
-              <ThreadPrimitive.Suggestion
-                key={s}
-                prompt={s}
-                method="replace"
-                autoSend
-                className="cursor-pointer self-start rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-300 hover:border-violet-400/60 hover:text-white"
-              >
-                {s}
-              </ThreadPrimitive.Suggestion>
-            ))}
-          </div>
-        </ThreadPrimitive.Empty>
-        <ThreadPrimitive.Messages
-          components={{ UserMessage, AssistantMessage }}
-        />
-        <AuiIf condition={(s) => s.thread.isRunning}>
-          <div className="flex items-center gap-1.5 py-1" aria-label="Thinking">
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-400 [animation-duration:1.2s]"
-                style={{ animationDelay: `${i * 200}ms` }}
-              />
-            ))}
-          </div>
-        </AuiIf>
-      </ThreadPrimitive.Viewport>
-      <ComposerPrimitive.Root className="m-3 flex h-14 shrink-0 items-center gap-2 rounded-full bg-[#282a2c] p-1.5 pl-2">
-        <ComposerPrimitive.Input
-          rows={1}
-          disabled={pending}
-          placeholder={pending ? "Confirm or cancel the deploy above" : "Message"}
-          className="h-10 max-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
-        />
-        <ComposerPrimitive.Dictate
-          disabled={pending}
-          aria-label="Voice input"
-          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-zinc-700 text-zinc-300 hover:border-violet-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="9" y="2" width="6" height="12" rx="3" stroke="currentColor" strokeWidth="2" />
-            <path d="M5 10a7 7 0 0 0 14 0M12 19v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-        </ComposerPrimitive.Dictate>
-        <ComposerPrimitive.Send
-          disabled={pending}
-          aria-label="Send message"
-          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-900/40 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </ComposerPrimitive.Send>
-      </ComposerPrimitive.Root>
-    </ThreadPrimitive.Root>
-  );
-}
+type Props = {
+  services: Service[];
+  selected: Service | null;
+  onDeploy: () => void;
+};
 
-export default function AskForge() {
-  const bgKeyframes = `@keyframes askforge-bg { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }`;
-  const runtime = useLocalRuntime(adapter, {
-    adapters: { dictation: new WebSpeechDictationAdapter() },
-  });
+export default function AskForge({ services, selected, onDeploy }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [resend, setResend] = useState<Decision | null>(null);
+  const active = useRef(false);
+  const last = turns.at(-1);
+  const pending = last?.answer?.pending_confirmation;
+  const locked = busy || !!pending;
+
   useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
+    if (!open) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = overflow;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !log.current) return;
+    const viewport = log.current;
+    const newest = viewport.lastElementChild;
+    if (!newest) return;
+    const scroll = () => {
+      viewport.scrollTop = Math.min(
+        viewport.scrollHeight,
+        newest.getBoundingClientRect().top -
+          viewport.getBoundingClientRect().top +
+          viewport.scrollTop -
+          16,
+      );
+    };
+    scroll();
+    const observer = new ResizeObserver(scroll);
+    observer.observe(newest);
+    return () => observer.disconnect();
+  }, [open, turns, busy, resend]);
+
+  async function submit(message: string, decision?: Decision) {
+    if (
+      active.current ||
+      !!pending !== !!decision ||
+      (resend && resend !== decision)
+    )
+      return;
+    active.current = true;
+    setBusy(true);
+    if (message) setTurns([...turns, { message }]);
+    const prior = decision ? turns.slice(0, -1) : turns;
+    const current = decision ? { ...last, decision } : { message };
+    try {
+      const { recovered, ...answer } = await postChat(
+        thread,
+        message,
+        pending?.id,
+        decision,
+      );
+      if (recovered && decision) {
+        setTurns([
+          ...prior,
+          { ...last, decision: "closed" },
+          { answer, recovered },
+        ]);
+      } else {
+        setTurns([...prior, current, { answer, recovered }]);
+      }
+      setResend(null);
+      if (decision === "approve") onDeploy();
+    } catch (error) {
+      const incompatible = error instanceof IncompatibleConfirmation;
+      const stale = error instanceof StaleConfirmation;
+      if (decision && !stale && !incompatible) {
+        setResend(decision);
+        return;
+      }
+      const text = incompatible
+        ? error.message
+        : stale
+          ? "This confirmation has closed. Check deployment history before requesting another attempt."
+          : "Ask Forge could not complete this request. Check your connection and try again.";
+      const failure = { error: text, reload: incompatible };
+      setTurns(
+        decision
+          ? [...prior, { ...last, decision: "closed" }, failure]
+          : [...turns, { message, ...failure }],
+      );
+      setResend(null);
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <style>{bgKeyframes}</style>
-      <AssistantModalPrimitive.Root open={open} onOpenChange={setOpen}>
+    <>
+      <button
+        className="fixed right-4 bottom-4 z-30 flex cursor-pointer items-center gap-2.5 rounded-full border border-violet-300/30 bg-linear-to-br from-violet-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-violet-50 shadow-xl transition hover:scale-105 hover:border-violet-300 sm:right-6 sm:bottom-6"
+        aria-label="Open Ask Forge"
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+        }}
+      >
+        <Sparkles size={21} className="text-violet-300" aria-hidden="true" />{" "}
+        Ask Forge
+      </button>
+      <dialog
+        ref={dialog}
+        className="m-auto h-dvh max-h-dvh w-full max-w-full overflow-hidden bg-zinc-950 text-sm leading-relaxed text-zinc-100 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:h-[min(850px,92dvh)] sm:w-[min(760px,95vw)] sm:rounded-3xl sm:border sm:border-white/15 [color-scheme:dark] [&_button:enabled]:cursor-pointer [&_button:disabled]:opacity-50 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-violet-300"
+        aria-labelledby="af-title"
+        onClose={() => setOpen(false)}
+        onClick={(e) => {
+          if (e.target === dialog.current) dialog.current?.close();
+        }}
+      >
         {open && (
-          <div
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
-            onClick={() => setOpen(false)}
-          />
-        )}
-        <AssistantModalPrimitive.Anchor className="fixed right-4 bottom-4 z-50 sm:right-6 sm:bottom-6">
-          <AssistantModalPrimitive.Trigger
-            aria-label="Open Ask Forge"
-            className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-violet-900 bg-zinc-900 shadow-[0_10px_28px_-8px_rgba(124,58,237,0.45)] transition hover:border-violet-700 hover:scale-105"
-          >
-            <span aria-hidden="true" className="h-7 w-7 rounded-full bg-gradient-to-br from-violet-500 via-cyan-400 to-pink-400 bg-[length:200%_200%] animate-pulse [animation-duration:4s] shadow-[0_0_18px_rgba(167,139,250,0.55)]" />
-          </AssistantModalPrimitive.Trigger>
-        </AssistantModalPrimitive.Anchor>
-        <AssistantModalPrimitive.Content side="top" align="end" sideOffset={12} style={{ background: "linear-gradient(160deg,#3b2f5e,#1e1f20 45%,#241d3d)", backgroundSize: "200% 200%", animation: "askforge-bg 12s ease-in-out infinite alternate" }} className="z-50 flex h-[640px] max-h-[calc(100dvh-6rem)] w-[460px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-white/10 shadow-[0_16px_44px_-14px_rgba(124,58,237,0.28),0_12px_28px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:max-h-[calc(100vh-7rem)] sm:max-w-[calc(100vw-3rem)]">
-          <div className="flex items-center justify-between px-5 py-4">
-            <p className="bg-gradient-to-r from-violet-300 via-cyan-300 to-pink-300 bg-clip-text text-lg font-semibold text-transparent">Ask Forge</p>
-            <button aria-label="Close chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full cursor-pointer text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100">
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
+          <div className="flex h-full flex-col bg-[radial-gradient(ellipse_at_top,rgba(121,86,200,0.16),transparent_60%)]">
+            <header className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6">
+              <Sparkles
+                size={21}
+                className="text-violet-300"
+                aria-hidden="true"
+              />
+              <h2
+                className="text-lg font-semibold tracking-tight"
+                id="af-title"
+              >
+                Ask Forge
+              </h2>
+              <button
+                className="ml-auto rounded-full p-2 text-zinc-400 hover:bg-white/10 hover:text-white"
+                aria-label="Close chat"
+                onClick={() => dialog.current?.close()}
+              >
+                <X size={19} />
+              </button>
+            </header>
+            <Chat.Provider
+              value={{
+                services,
+                selected,
+                locked,
+                busy,
+                resend,
+                send: (text) => void submit(text),
+                decide: (decision) => void submit("", decision),
+              }}
+            >
+              <div
+                className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-6 [scrollbar-color:#494853_transparent] sm:px-10"
+                ref={log}
+                role="log"
+                aria-label="Conversation"
+              >
+                <Suspense fallback={<p role="status">Opening Ask Forge…</p>}>
+                  {!turns.length && <Surface />}
+                  {turns.map((turn, i) => (
+                    <Surface key={i} turn={turn} />
+                  ))}
+                  {busy && !pending && <Surface thinking />}
+                </Suspense>
+              </div>
+              <Composer pending={!!pending} blocked={locked} send={submit} />
+            </Chat.Provider>
           </div>
-          <Thread />
-        </AssistantModalPrimitive.Content>
-      </AssistantModalPrimitive.Root>
-    </AssistantRuntimeProvider>
+        )}
+      </dialog>
+    </>
   );
 }
